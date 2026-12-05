@@ -116,7 +116,9 @@ const ApplicationListItem = ({ application, selected, onSelect }) => {
               </div>
 
               {/* Application Status */}
-              <ApplicationStatusBadge status={application?.status} />
+              <ApplicationStatusBadge
+                status={application?.status || "submitted"}
+              />
             </div>
 
             {/* Metadata */}
