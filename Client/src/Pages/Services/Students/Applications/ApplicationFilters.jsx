@@ -96,8 +96,12 @@ const ApplicationFilters = ({
             options={[
               { label: "All statuses", value: "all" },
               { label: "Submitted", value: "submitted" },
-              { label: "Under review", value: "under_review" },
-              { label: "Approved", value: "approved" },
+              {
+                label: "Under review",
+                value: ["under_tpo_review", "under_spoc_review"],
+              },
+              { label: "Update Reuired", value: "update_required" },
+              { label: "Approved", value: "noc_generated" },
               { label: "Rejected", value: "rejected" },
             ]}
             placeholder={null}
