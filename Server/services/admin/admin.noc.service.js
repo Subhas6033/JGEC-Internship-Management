@@ -8,6 +8,7 @@ import { downloadNocPdf } from "../../utils/nocStorage.utils.js";
 import { sendNocMails } from "../../utils/Mail/mail.utils.js";
 import { APIERR } from "../../utils/helper.utils.js";
 import { publishEvent } from "../notification/notification.service.js";
+import { createOrganisationNocDraft } from "./admin.organisationDraft.service.js";
 import {
   NOTIFICATION_ROLES,
   NOTIFICATION_TYPES as T,
@@ -417,12 +418,46 @@ export const approveAndSendNOC = async (applicationId, adminId) => {
       console.error(`NOC notification failed for ${applicationId}:`, error);
     }
 
+    let organisationDraft;
+
+    try {
+      organisationDraft = await createOrganisationNocDraft({
+        applicationId: application._id,
+      });
+
+      console.info(
+        `Organisation draft status for ${noc.referenceNumber}:`,
+        organisationDraft.status,
+      );
+    } catch (error) {
+      // The student's NOC email has already been sent.
+      // Draft failure must NOT revert the application status.
+      // Do not resend the student's NOC email.
+
+      console.error(
+        `Failed to create organisation draft for ${noc.referenceNumber}:`,
+        error.message,
+      );
+
+      organisationDraft = {
+        status: "failed",
+        message:
+          "Student NOC sent successfully, but organisation draft creation failed",
+      };
+    }
+
     console.info(`NOC ${noc.referenceNumber} dispatched by admin ${adminId}`);
 
     return {
       application: updatedApplication,
       noc,
-      message: "NOC approved and sent to student successfully",
+      organisationDraft,
+      message:
+        organisationDraft.status === "created"
+          ? "NOC sent successfully and organisation email saved in SPOC Gmail Drafts"
+          : organisationDraft.status === "pending"
+            ? "NOC sent successfully. Organisation draft is waiting for remaining group approvals."
+            : "NOC sent successfully. Organisation draft requires retry.",
     };
   } finally {
     activeDispatches.delete(dispatchKey);
@@ -442,15 +477,16 @@ export const bulkApproveAndSendNOCs = async (applicationIds, adminId) => {
 
   const uniqueApplicationIds = [...new Set(applicationIds.map(String))];
 
-  // Process independently so one failure
-  // does not block other NOC emails.
   for (const applicationId of uniqueApplicationIds) {
     try {
       const result = await approveAndSendNOC(applicationId, adminId);
 
       results.success.push({
         applicationId,
+
         referenceNumber: result.noc.referenceNumber,
+
+        organisationDraft: result.organisationDraft,
       });
     } catch (error) {
       results.failed.push({

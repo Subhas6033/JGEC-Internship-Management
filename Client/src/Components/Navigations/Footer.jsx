@@ -102,6 +102,18 @@ const Footer = () => {
                 Home
               </Link>
 
+              <a
+                href="#how-it-works"
+                className="
+                  focus-ring rounded-md
+                  text-xs text-cream/65
+                  transition-colors
+                  hover:text-cream
+                "
+              >
+                How It Works
+              </a>
+
               <Link
                 to="/students/applications/new"
                 className="
@@ -126,8 +138,8 @@ const Footer = () => {
                 Admin Login
               </Link>
 
-              <a
-                href="#how-it-works"
+              <Link
+                to="/contact"
                 className="
                   focus-ring rounded-md
                   text-xs text-cream/65
@@ -135,8 +147,8 @@ const Footer = () => {
                   hover:text-cream
                 "
               >
-                How It Works
-              </a>
+                Contact Us
+              </Link>
             </nav>
           </div>
 
