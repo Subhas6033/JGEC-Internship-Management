@@ -1,6 +1,5 @@
 import { Building2, Mail, MapPin, Phone } from "lucide-react";
 import { motion } from "framer-motion";
-
 import { Button } from "../../Components/index";
 
 const ContactCard = ({ contact }) => {
@@ -78,11 +77,15 @@ const ContactCard = ({ contact }) => {
             />
 
             <div>
-              <p className="text-xs text-muted-foreground">Office</p>
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  {contact?.id === "portal-support" ? "Location" : "Office"}
+                </p>
 
-              <p className="mt-0.5 text-sm font-medium text-foreground">
-                {contact.office}
-              </p>
+                <p className="mt-0.5 text-sm font-medium text-foreground">
+                  {contact?.office}
+                </p>
+              </div>
             </div>
           </div>
         </div>

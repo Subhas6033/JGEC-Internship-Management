@@ -44,6 +44,7 @@ const studentApplicationSchema = new mongoose.Schema(
       validate: {
         validator: (locations) =>
           Array.isArray(locations) && locations.length > 0,
+
         message: "At least one tentative work location is required",
       },
     },
@@ -109,7 +110,7 @@ const studentApplicationSchema = new mongoose.Schema(
     },
     tpoReviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "TPO",
       default: null,
     },
     spocReviewedAt: {
@@ -118,10 +119,20 @@ const studentApplicationSchema = new mongoose.Schema(
     },
     spocReviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "SPOC",
       default: null,
     },
+    // Timestamp when SPOC generates the NOC PDF
     nocGeneratedAt: {
+      type: Date,
+      default: null,
+    },
+    // Timestamp when Admin successfully dispatches
+    // the NOC email to the student.
+    //
+    // Required by the organisation Gmail draft service
+    // to verify that student email dispatch is complete.
+    nocSentAt: {
       type: Date,
       default: null,
     },
@@ -137,26 +148,41 @@ const studentApplicationSchema = new mongoose.Schema(
   },
 );
 
+// Find student applications by organisation
 studentApplicationSchema.index({
   student: 1,
   organisation: 1,
 });
 
+// Filter applications by status and organisation
 studentApplicationSchema.index({
   status: 1,
   organisation: 1,
 });
 
+// TPO dashboard queries
 studentApplicationSchema.index({
   status: 1,
   tpoReviewedBy: 1,
 });
 
+// SPOC dashboard queries
 studentApplicationSchema.index({
   status: 1,
   spocReviewedBy: 1,
 });
 
+// Admin pending NOC management queries
+studentApplicationSchema.index({
+  status: 1,
+  nocGeneratedAt: -1,
+});
+
+// Admin email dispatch statistics
+studentApplicationSchema.index({
+  status: 1,
+  nocSentAt: -1,
+});
 export const StudentApplication = mongoose.model(
   "StudentApplication",
   studentApplicationSchema,

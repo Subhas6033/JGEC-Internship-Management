@@ -4,13 +4,13 @@ import { nocMailTemplate } from "../../template/noc.template.js";
 const DEFAULT_CONCURRENCY = 5;
 let transporter = null;
 
-// Check the mail transfer credentials
+// Check the SMTP Config
 export const isMailConfigured = () =>
   Boolean(
     process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS,
   );
 
-// Create the mail sending Transporter
+// Create and reuse mail transporter
 const getTransporter = () => {
   if (!transporter) {
     transporter = nodemailer.createTransport({
@@ -26,12 +26,20 @@ const getTransporter = () => {
       maxConnections: 3,
     });
   }
+
   return transporter;
 };
 
-/** Sends a single email. Throws on failure. */
-export const sendMail = async ({ to, cc, subject, text, html, attachments }) =>
-  getTransporter().sendMail({
+// Send a single email with optional CC and attachments.
+export const sendMail = async ({
+  to,
+  cc,
+  subject,
+  text,
+  html,
+  attachments,
+}) => {
+  return getTransporter().sendMail({
     from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
     cc,
@@ -40,26 +48,40 @@ export const sendMail = async ({ to, cc, subject, text, html, attachments }) =>
     html,
     attachments,
   });
+};
 
-/**
- * Sends many emails with bounded concurrency. Never throws: failures are
- * collected so one bad address cannot block the rest of the batch.
- *
- * @returns {Promise<{ sent: number, failed: Array<{ to: string, error: string }> }>}
- */
+// Send multiple emails with bounded concurrency.
 export const sendBulkMail = async (
   messages,
   { concurrency = DEFAULT_CONCURRENCY } = {},
 ) => {
-  const result = { sent: 0, failed: [] };
-  let cursor = 0;
+  const result = {
+    sent: 0,
+    failed: [],
+  };
 
+  let cursor = 0;
   const worker = async () => {
     while (cursor < messages.length) {
       const message = messages[cursor++];
-
       try {
-        await sendMail(message);
+        const info = await sendMail(message);
+        // Detect rejected recipients
+        if (info.rejected?.length) {
+          const rejectedEmails = info.rejected.map((email) =>
+            String(email).trim().toLowerCase(),
+          );
+          const primaryRecipients = (
+            Array.isArray(message.to) ? message.to : [message.to]
+          ).map((email) => String(email).trim().toLowerCase());
+          const primaryRejected = primaryRecipients.some((email) =>
+            rejectedEmails.includes(email),
+          );
+          if (primaryRejected) {
+            throw new Error("Primary email recipient rejected");
+          }
+          console.warn("Some CC recipients were rejected:", info.rejected);
+        }
         result.sent += 1;
       } catch (error) {
         result.failed.push({
@@ -70,51 +92,75 @@ export const sendBulkMail = async (
     }
   };
 
-  await Promise.all(
-    Array.from(
-      {
-        length: Math.min(concurrency, messages.length),
-      },
-      worker,
-    ),
+  const workerCount = Math.min(
+    Math.max(1, Math.floor(Number(concurrency) || 5)),
+    messages.length,
   );
-
+  await Promise.all(Array.from({ length: workerCount }, worker));
   return result;
 };
 
+// Bulk NOC mail messages
 const buildNocMessage = ({
   to,
-  cc,
+  cc = [],
   studentName,
   organisationName,
   referenceNumber,
   fileName,
   pdfBuffer,
-}) => ({
-  to,
-  cc,
-  ...nocMailTemplate({
-    studentName,
-    organisationName,
-    referenceNumber,
-  }),
-  attachments: [
-    {
-      filename: fileName,
-      content: pdfBuffer,
-      contentType: "application/pdf",
-    },
-  ],
-});
+}) => {
+  if (!to) {
+    throw new Error("Recipient email is required");
+  }
+
+  if (!fileName) {
+    throw new Error("NOC file name is required");
+  }
+
+  if (!Buffer.isBuffer(pdfBuffer) || !pdfBuffer.length) {
+    throw new Error("Invalid NOC PDF buffer");
+  }
+
+  return {
+    ...nocMailTemplate({
+      studentName,
+      organisationName,
+      referenceNumber,
+    }),
+    to,
+    cc,
+    attachments: [
+      {
+        filename: fileName,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+  };
+};
 
 /**
- * Emails generated NOC PDFs to students in bulk (one email per student).
- * Jobs of the same group share one PDF buffer, so memory use stays flat.
+ * Email generated NOC PDFs to students.
+ * TPO and SPOC email addresses are passed through CC.
  *
- * @param {Array<{ to, studentName, organisationName, referenceNumber, fileName, pdfBuffer }>} jobs
+ * @param {Array<{
+ *   to: string,
+ *   cc?: string[],
+ *   studentName: string,
+ *   organisationName: string,
+ *   referenceNumber: string,
+ *   fileName: string,
+ *   pdfBuffer: Buffer
+ * }>} jobs
  */
 export const sendNocMails = async (jobs) => {
-  if (!jobs?.length) return { sent: 0, failed: [] };
+  if (!jobs?.length) {
+    return {
+      sent: 0,
+      failed: [],
+    };
+  }
 
   if (!isMailConfigured()) {
     console.warn("NOC mail skipped: SMTP is not configured.");
@@ -128,5 +174,25 @@ export const sendNocMails = async (jobs) => {
     };
   }
 
-  return sendBulkMail(jobs.map(buildNocMessage));
+  const messages = [];
+  const invalidJobs = [];
+
+  // Validate jobs individually
+  for (const job of jobs) {
+    try {
+      messages.push(buildNocMessage(job));
+    } catch (error) {
+      invalidJobs.push({
+        to: job?.to,
+        error: error.message,
+      });
+    }
+  }
+
+  const result = await sendBulkMail(messages);
+
+  return {
+    sent: result.sent,
+    failed: [...invalidJobs, ...result.failed],
+  };
 };

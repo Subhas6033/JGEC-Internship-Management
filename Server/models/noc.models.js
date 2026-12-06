@@ -102,6 +102,27 @@ const nocSchema = new mongoose.Schema(
       maxlength: 1000,
       default: "",
     },
+    organisationDraftId: {
+      type: String,
+      default: null,
+    },
+    organisationDraftMailbox: {
+      type: String,
+      default: null,
+    },
+    organisationDraftStatus: {
+      type: String,
+      enum: ["pending", "created", "failed"],
+      default: "pending",
+    },
+    organisationDraftCreatedAt: {
+      type: Date,
+      default: null,
+    },
+    organisationDraftError: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

@@ -712,16 +712,12 @@ export const generateNocPdf = async ({
     getPerson(application.tpo) ||
     byRole("tpo");
 
-  // FIX: resolve the admin the same way SPOC / TPO are resolved. Previously only
-  // `adminOverride` was used, so when the caller did not pass `admin` the name,
-  // contact details and signature were all silently empty.
   const adminPerson =
     getPerson(adminOverride) ||
     getPerson(application.adminReviewedBy) ||
     getPerson(application.admin) ||
     byRole("admin");
 
-  // FIX: contact details (mobile | email) for the Head signatory.
   const adminContact = [formatPhone(adminPerson?.mobile), adminPerson?.email]
     .filter(Boolean)
     .join(" | ");
@@ -1279,7 +1275,7 @@ export const generateNocPdf = async ({
         .font("Times-Italic")
         .fontSize(8)
         .text(
-          "This is an electronically generated NOC. Please do not alter this PDF.",
+          "This is an auto generated e-certificate and does not require any signature.",
           left,
           y,
           {
@@ -1302,7 +1298,7 @@ export const resolveNocSignatories = async ({
   SPOC,
   TPO,
   User,
-  Admin, // FIX: pass the Admin model so the Head TNP can be resolved too
+  Admin,
 }) => {
   const application = rawApplication?.data ?? rawApplication ?? {};
   const nocData = noc || application.noc || {};
