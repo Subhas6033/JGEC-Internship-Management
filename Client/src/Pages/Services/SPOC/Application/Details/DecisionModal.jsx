@@ -4,7 +4,7 @@ import { Button, Input, Modal } from "../../../../../Components/index";
 export default function DecisionModal({
   open,
   decision,
-  remarks,
+  remarks = "",
   setRemarks,
   actionError,
   actionLoading,
@@ -15,6 +15,18 @@ export default function DecisionModal({
 
   const isApprove = decision === "approve";
   const isSendBack = decision === "send_back";
+
+  const safeRemarks = typeof remarks === "string" ? remarks : "";
+
+  const handleRemarksChange = (eventOrValue) => {
+    const value =
+      typeof eventOrValue === "string"
+        ? eventOrValue
+        : (eventOrValue?.target?.value ?? "");
+
+    setRemarks(value);
+  };
+
   const title = isApprove
     ? "Approve Application"
     : isSendBack
@@ -30,10 +42,12 @@ export default function DecisionModal({
               size={21}
               className="mt-0.5 shrink-0 text-emerald-700"
             />
+
             <div>
               <p className="text-sm font-semibold text-emerald-900">
                 Confirm approval
               </p>
+
               <p className="mt-1 text-sm leading-6 text-emerald-800">
                 The application will be marked as approved by the SPOC.
               </p>
@@ -44,17 +58,19 @@ export default function DecisionModal({
             <label className="mb-2 block text-sm font-semibold text-slate-700">
               Remarks <span className="text-red-500">*</span>
             </label>
+
             <Input
               multiline
               rows={5}
-              value={remarks}
-              onChange={setRemarks}
+              value={safeRemarks}
+              onChange={handleRemarksChange}
               placeholder={
                 isSendBack
                   ? "Explain what information or documents need to be updated..."
                   : "Explain why this application is being rejected..."
               }
             />
+
             <p className="mt-2 text-xs text-slate-500">
               {isSendBack
                 ? "Provide clear instructions so the applicant knows what to update."
@@ -74,20 +90,21 @@ export default function DecisionModal({
           <Button
             disabled={actionLoading}
             onClick={onClose}
-            className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            className="border! border-slate-300! bg-white! text-slate-700! shadow-none! transition-colors hover:border-slate-400! hover:bg-slate-100! hover:text-slate-900! disabled:cursor-not-allowed disabled:opacity-60!"
           >
             Cancel
           </Button>
+
           <Button
-            disabled={actionLoading || (!isApprove && !remarks.trim())}
+            disabled={actionLoading || (!isApprove && !safeRemarks.trim())}
             onClick={onSubmit}
-            className={
+            className={`border! shadow-none! transition-colors disabled:cursor-not-allowed disabled:opacity-60! ${
               isApprove
-                ? "bg-emerald-700 text-white hover:bg-emerald-800"
+                ? "border-emerald-700! bg-emerald-700! text-white! hover:border-emerald-800! hover:bg-emerald-800! hover:text-white!"
                 : isSendBack
-                  ? "bg-amber-600 text-white hover:bg-amber-700"
-                  : "bg-red-600 text-white hover:bg-red-700"
-            }
+                  ? "border-amber-700! bg-amber-700! text-white! hover:border-amber-800! hover:bg-amber-800! hover:text-white!"
+                  : "border-red-600! bg-red-600! text-white! hover:border-red-700! hover:bg-red-700! hover:text-white!"
+            }`}
           >
             {actionLoading
               ? "Processing..."

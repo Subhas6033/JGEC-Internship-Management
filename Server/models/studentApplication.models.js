@@ -142,6 +142,23 @@ const studentApplicationSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    nocVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    nocSentVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    nocRevisionPending: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
   },
   {
     timestamps: true,
@@ -183,6 +200,18 @@ studentApplicationSchema.index({
   status: 1,
   nocSentAt: -1,
 });
+studentApplicationSchema.index({
+  organisation: 1,
+  status: 1,
+  tentativeStartDate: 1,
+  tentativeEndDate: 1,
+});
+
+studentApplicationSchema.index({
+  nocRevisionPending: 1,
+  status: 1,
+});
+
 export const StudentApplication = mongoose.model(
   "StudentApplication",
   studentApplicationSchema,

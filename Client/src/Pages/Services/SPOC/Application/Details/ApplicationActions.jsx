@@ -19,18 +19,19 @@ export default function ApplicationActions({
   return (
     <Card className="border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-base font-bold text-slate-900">Review Actions</h2>
+
       <p className="mt-1 text-sm leading-6 text-slate-500">
         Choose the appropriate action for this application.
       </p>
 
-      <div className="mt-5 space-y-3">
+      <div className="mt-5 flex flex-col gap-3">
         {canReview && (
           <>
             <Button
               block
               disabled={actionLoading}
               onClick={onApprove}
-              className="bg-emerald-700 text-white hover:bg-emerald-800"
+              className="w-full! border! border-emerald-700! bg-emerald-700! text-white! shadow-none! transition-colors hover:border-emerald-800! hover:bg-emerald-800! disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="inline-flex items-center justify-center gap-2">
                 {actionLoading ? (
@@ -46,7 +47,7 @@ export default function ApplicationActions({
               block
               disabled={actionLoading}
               onClick={onSendBack}
-              className="border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+              className="w-full! border! border-amber-300! bg-amber-50! text-amber-800! shadow-none! transition-colors hover:border-amber-400! hover:bg-amber-100! disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="inline-flex items-center justify-center gap-2">
                 <RotateCcw size={16} />
@@ -58,7 +59,7 @@ export default function ApplicationActions({
               block
               disabled={actionLoading}
               onClick={onReject}
-              className="border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+              className="w-full! border! border-red-200! bg-red-50! text-red-700! shadow-none! transition-colors hover:border-red-300! hover:bg-red-100! disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="inline-flex items-center justify-center gap-2">
                 <XCircle size={16} />
@@ -73,10 +74,14 @@ export default function ApplicationActions({
             block
             disabled={actionLoading}
             onClick={onOpenNoc}
-            className="bg-emerald-700 text-white hover:bg-emerald-800"
+            className="w-full! border! border-emerald-700! bg-emerald-700! text-white! shadow-none! transition-colors hover:border-emerald-800! hover:bg-emerald-800! disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="inline-flex items-center justify-center gap-2">
-              <FileText size={16} />
+              {actionLoading ? (
+                <LoaderCircle size={16} className="animate-spin" />
+              ) : (
+                <FileText size={16} />
+              )}
               {actionLoading ? "Opening NOC..." : "View NOC PDF"}
             </span>
           </Button>

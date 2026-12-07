@@ -113,7 +113,6 @@ export default function SPOCApplicationDetails() {
     error: queryError,
     refetch,
   } = useSpocApplication(applicationId);
-
   const acceptMutation = useAcceptSpocApplication();
   const sendBackMutation = useSendBackSpocApplication();
 
@@ -338,17 +337,6 @@ export default function SPOCApplicationDetails() {
       : getValue(application.tentativeWorkLocations),
   };
 
-  const review = {
-    tpoName:
-      application.tpo?.fullName || application.tpo?.name || application.tpoName,
-    spocName:
-      application.spoc?.fullName ||
-      application.spoc?.name ||
-      application.spocName,
-    updatedAt: formatDateTime(application.updatedAt),
-    remarks: application.reviewRemarks || application.remarks,
-  };
-
   return (
     <>
       {/* Page Meta Data */}
@@ -399,13 +387,21 @@ export default function SPOCApplicationDetails() {
               />
               <OrganisationDetails
                 organisation={{
-                  name: organisationName,
-                  location: getValue(organisationLocation),
-                  email: getValue(
-                    organisation.email || application.organisationEmail,
+                  name: getValue(
+                    organisation?.organisationName ||
+                      application?.organisationName,
                   ),
-                  phone: getValue(
-                    organisation.phone || application.organisationPhone,
+                  location: getValue(
+                    organisation?.organisationLocation ||
+                      application?.organisationLocation,
+                  ),
+                  email: getValue(
+                    organisation?.organisationMail ||
+                      application?.organisationMail,
+                  ),
+                  site: getValue(
+                    organisation?.organisationSite ||
+                      application?.organisationSite,
                   ),
                 }}
               />
@@ -417,7 +413,28 @@ export default function SPOCApplicationDetails() {
                   application.purpose
                 }
               />
-              <ReviewDetails review={review} />
+              <ReviewDetails
+                review={{
+                  tpoName:
+                    application?.tpoReviewedBy?.fullName ||
+                    application?.tpoReviewedBy?.name ||
+                    "Not yet reviewed",
+
+                  spocName:
+                    application?.spocReviewedBy?.fullName ||
+                    application?.spocReviewedBy?.name ||
+                    "Not yet reviewed",
+
+                  tpoReviewedAt: application?.tpoReviewedAt,
+                  spocReviewedAt: application?.spocReviewedAt,
+                  updatedAt: application?.updatedAt,
+
+                  remarks:
+                    application?.rejectionReason ||
+                    application?.updateRequiredReason ||
+                    "No remarks",
+                }}
+              />
               <ApplicationStatus
                 status={status}
                 statusLabel={statusLabel}

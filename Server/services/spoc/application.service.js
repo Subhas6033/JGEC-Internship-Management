@@ -93,13 +93,6 @@ const buildNocFileName = (referenceNumber) =>
 // Student name helper
 const studentNameOf = (student) => firstValue(student?.fullName, student?.name);
 
-// Organisation name helper
-const organisationNameOf = (application) =>
-  firstValue(
-    application?.organisation?.organisationName,
-    application?.organisation?.name,
-  );
-
 // Fetch Head of Training & Placement Cell
 const getHeadAdmin = async () => {
   const admin = await Admin.findOne({
@@ -153,18 +146,38 @@ const validateSavedFile = (savedFile) => {
 
 // Delete Google Drive files only when not referenced
 const cleanupOrphanDriveFiles = async (driveFileIds) => {
-  for (const driveFileId of driveFileIds) {
+  for (const driveFileId of new Set(driveFileIds)) {
     if (!driveFileId) {
       continue;
     }
 
     try {
       const referencedNoc = await NOC.exists({
-        driveFileId,
+        $or: [
+          {
+            driveFileId,
+          },
+          {
+            lastDispatchedDriveFileId: driveFileId,
+          },
+          {
+            "revisionHistory.driveFileId": driveFileId,
+          },
+          {
+            storageProvider: "google_drive",
+            filePath: driveFileId,
+          },
+        ],
       });
 
       if (!referencedNoc) {
         await deleteNocPdf(driveFileId);
+
+        console.info(`Unreferenced NOC PDF deleted: ${driveFileId}`);
+      } else {
+        console.info(
+          `NOC PDF retained for current or historical records: ${driveFileId}`,
+        );
       }
     } catch (error) {
       console.error(
@@ -362,51 +375,6 @@ const resolveSignatories = async ({
   };
 };
 
-// Single NOC PDF generations
-const buildNocPdfBuffer = async ({
-  application,
-  student,
-  referenceNumber,
-  generatedAt,
-  academicYear,
-  department,
-  spocIds = [],
-  admin,
-}) => {
-  const applicationData =
-    typeof application.toObject === "function"
-      ? application.toObject()
-      : { ...application };
-
-  const studentData =
-    typeof student.toObject === "function" ? student.toObject() : student;
-
-  applicationData.student = studentData;
-
-  const { spoc, tpo } = await resolveSignatories({
-    application: applicationData,
-    department,
-    spocIds,
-  });
-
-  const pdfBuffer = await generateNocPdf({
-    noc: {
-      referenceNumber,
-      generatedAt,
-      academicYear,
-      department,
-      student: studentData,
-      organisation: applicationData.organisation,
-    },
-    application: applicationData,
-    spoc,
-    tpo,
-    admin,
-  });
-  validatePdfBuffer(pdfBuffer);
-  return pdfBuffer;
-};
-
 // Bulk NOC PDF Generation
 const buildBulkNocPdfBuffer = async ({
   items,
@@ -431,11 +399,34 @@ const buildBulkNocPdfBuffer = async ({
         : { ...application };
 
     applicationData.student = student;
+
     return applicationData;
   });
+
   const students = applicationsData.map((application) => application.student);
+
   const primary = applicationsData[0];
+
   primary.students = students;
+
+  primary.mixedAcademicDetails =
+    new Set(applicationsData.map((application) => String(application.semester)))
+      .size > 1;
+
+  if (
+    new Set(
+      applicationsData.map((application) =>
+        JSON.stringify([
+          application.designation,
+          application.organisationsEmployye,
+        ]),
+      ),
+    ).size > 1
+  ) {
+    primary.designation = "Internship Coordinator";
+    primary.organisationsEmployye = "";
+  }
+
   const { spoc, tpo } = await resolveSignatories({
     application: primary,
     department,
@@ -459,7 +450,9 @@ const buildBulkNocPdfBuffer = async ({
     tpo,
     admin,
   });
+
   validatePdfBuffer(pdfBuffer);
+
   return pdfBuffer;
 };
 
@@ -513,7 +506,8 @@ export const getApplication = async (applicationId) => {
   const application = await StudentApplication.findById(applicationId)
     .populate("student")
     .populate("organisation")
-    .populate("noc");
+    .populate("tpoReviewedBy", "fullName name email department")
+    .populate("spocReviewedBy", "fullName name email");
 
   if (!application) {
     throw new APIERR(HTTP_STATUS.NOT_FOUND, "Application not found");
@@ -880,247 +874,686 @@ export const resubmitApplication = async ({ applicationId, studentId }) => {
   return application;
 };
 
+const dateKey = (value) => {
+  const date = new Date(value);
+
+  if (!value || Number.isNaN(date.getTime())) {
+    throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid internship date");
+  }
+
+  return date.toISOString().slice(0, 10);
+};
+
+const dateRange = (value) => {
+  const start = new Date(`${dateKey(value)}T00:00:00.000Z`);
+
+  const end = new Date(start);
+
+  end.setUTCDate(end.getUTCDate() + 1);
+
+  return {
+    $gte: start,
+    $lt: end,
+  };
+};
+
+const getNocVersion = (noc) => {
+  if (!noc) {
+    return 0;
+  }
+
+  return Math.max(1, Number(noc.groupVersion) || 0);
+};
+
+const getApplicationSentVersion = (application, noc) => {
+  const sentVersion = Number(application.nocSentVersion || 0);
+
+  if (sentVersion > 0) {
+    return sentVersion;
+  }
+
+  const lastDispatchedVersion = Number(noc?.lastDispatchedVersion || 0);
+
+  if (lastDispatchedVersion > 0) {
+    return lastDispatchedVersion;
+  }
+
+  // Backwards compatibility with legacy NOCs.
+  if (application.status === NOC_SENT_STATUS || application.nocSentAt) {
+    return getNocVersion(noc);
+  }
+
+  return 0;
+};
+
+const getNocGroupKey = (application, department) => {
+  return JSON.stringify([
+    String(idOf(application.organisation)),
+    getDepartmentCode(department),
+    dateKey(application.tentativeStartDate),
+    dateKey(application.tentativeEndDate),
+  ]);
+};
+
+const buildNocRevisionHistory = ({ existingNocs, anchor }) => {
+  const history = Array.isArray(anchor?.revisionHistory)
+    ? anchor.revisionHistory.map((item) =>
+        typeof item.toObject === "function" ? item.toObject() : { ...item },
+      )
+    : [];
+
+  const existingFiles = new Map();
+
+  for (const noc of existingNocs) {
+    if (noc.storageProvider !== "google_drive" || !noc.driveFileId) {
+      continue;
+    }
+
+    const key = noc.driveFileId;
+
+    if (!existingFiles.has(key)) {
+      existingFiles.set(key, {
+        version: getNocVersion(noc),
+        referenceNumber: noc.referenceNumber,
+        driveFileId: noc.driveFileId,
+        fileName: noc.fileName,
+        generatedAt: noc.generatedAt,
+        applicationIds: [],
+      });
+    }
+
+    existingFiles.get(key).applicationIds.push(noc.application);
+  }
+
+  const recordedFiles = new Set(history.map((item) => item.driveFileId));
+
+  for (const revision of existingFiles.values()) {
+    if (!recordedFiles.has(revision.driveFileId)) {
+      history.push(revision);
+
+      recordedFiles.add(revision.driveFileId);
+    }
+  }
+
+  return history;
+};
+
 // Generate Single NOC
-export const generateNoc = async ({ applicationId, generatedBy }) => {
+const generateGroupedNoc = async ({
+  applicationId,
+  generatedBy,
+  regenerate = false,
+}) => {
   validateObjectId(applicationId, "Invalid application ID");
   validateObjectId(generatedBy, "Invalid SPOC user ID");
-  const adminUser = await getHeadAdmin();
-  const session = await mongoose.startSession();
+
+  const admin = await getHeadAdmin();
   const savedDriveFileIds = new Set();
-  let generatedNoc = null;
+
+  let result = null;
 
   try {
-    await session.withTransaction(async () => {
-      generatedNoc = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const session = await mongoose.startSession();
 
-      // Fetch application
-      const application = await StudentApplication.findById(applicationId)
-        .populate("student")
-        .populate("organisation")
-        .session(session);
+      try {
+        await session.withTransaction(async () => {
+          result = null;
 
-      if (!application) {
-        throw new APIERR(HTTP_STATUS.NOT_FOUND, "Application not found");
-      }
+          const application = await StudentApplication.findById(applicationId)
+            .populate("student")
+            .populate("organisation")
+            .session(session);
 
-      // Check if NOC already exists
-      const existingNoc = await NOC.findOne({
-        application: application._id,
-      }).session(session);
+          if (!application) {
+            throw new APIERR(HTTP_STATUS.NOT_FOUND, "Application not found");
+          }
 
-      // Reuse existing NOC instead of creating duplicate
-      if (existingNoc) {
-        if (existingNoc.status === "revoked") {
-          throw new APIERR(HTTP_STATUS.BAD_REQUEST, "NOC has been revoked");
-        }
+          const student = application.student;
 
-        if (
-          String(existingNoc.student) !== String(idOf(application.student)) ||
-          String(existingNoc.organisation) !==
-            String(idOf(application.organisation))
-        ) {
-          throw new APIERR(409, "Existing NOC does not match the application");
-        }
+          if (!student || !application.organisation || !student.department) {
+            throw new APIERR(
+              HTTP_STATUS.BAD_REQUEST,
+              "Student, organisation and department are required",
+            );
+          }
 
-        if (
-          [SPOC_APPROVED_STATUS, PENDING_ADMIN_STATUS].includes(
-            application.status,
-          )
-        ) {
-          // Repair missing application reference
-          await StudentApplication.updateOne(
-            {
-              _id: application._id,
-              status: {
-                $in: [SPOC_APPROVED_STATUS, PENDING_ADMIN_STATUS],
-              },
-            },
-            {
-              $set: {
-                status: PENDING_ADMIN_STATUS,
-                noc: existingNoc._id,
-                nocGeneratedAt: existingNoc.generatedAt,
-                nocSentAt: null,
-              },
-            },
-            {
-              session,
-              runValidators: true,
-            },
-          );
-        } else if (application.status !== NOC_SENT_STATUS) {
-          throw new APIERR(
-            HTTP_STATUS.BAD_REQUEST,
-            "Application is not eligible for NOC generation",
-          );
-        }
-        generatedNoc = existingNoc;
-        return;
-      }
+          const organisation = idOf(application.organisation);
+          const department = getDepartmentCode(student.department);
+          const groupKey = getNocGroupKey(application, department);
+          const eligibleStatuses = [
+            SPOC_APPROVED_STATUS,
+            PENDING_ADMIN_STATUS,
+            NOC_SENT_STATUS,
+          ];
 
-      // Only SPOC-approved applications can generate NOC
-      if (application.status !== SPOC_APPROVED_STATUS) {
-        throw new APIERR(
-          HTTP_STATUS.BAD_REQUEST,
-          "NOC can only be generated for an application approved by SPOC",
-        );
-      }
+          if (!eligibleStatuses.includes(application.status)) {
+            throw new APIERR(
+              HTTP_STATUS.BAD_REQUEST,
+              "Application is not eligible for NOC generation",
+            );
+          }
 
-      // Fetch student as plain object
-      const student = await Student.findById(idOf(application.student))
-        .session(session)
-        .lean();
-
-      if (!student) {
-        throw new APIERR(HTTP_STATUS.NOT_FOUND, "Student not found");
-      }
-
-      if (!application.organisation) {
-        throw new APIERR(HTTP_STATUS.NOT_FOUND, "Organisation not found");
-      }
-
-      const department = student.department || application.department;
-
-      if (!department) {
-        throw new APIERR(
-          HTTP_STATUS.BAD_REQUEST,
-          "Student department is required",
-        );
-      }
-
-      // Create unique NOC reference number
-      const referenceNumber = await createNocReference({
-        department,
-        session,
-      });
-
-      const generatedAt = new Date();
-      const academicYear = Number(
-        new Intl.DateTimeFormat("en", {
-          timeZone: "Asia/Kolkata",
-          year: "numeric",
-        }).format(generatedAt),
-      );
-
-      // Generate NOC PDF
-      const pdfBuffer = await buildNocPdfBuffer({
-        application,
-        student,
-        referenceNumber,
-        generatedAt,
-        academicYear,
-        department,
-        spocIds: [generatedBy],
-        admin: adminUser,
-      });
-      validatePdfBuffer(pdfBuffer);
-      const fileName = buildNocFileName(referenceNumber);
-
-      // Upload PDF to Google Drive
-      const savedFile = await saveNocPdf({
-        pdfBuffer,
-        academicYear,
-        department: getDepartmentCode(department),
-        fileName,
-      });
-
-      // Track uploaded files for transaction cleanup
-      if (savedFile?.driveFileId) {
-        savedDriveFileIds.add(savedFile.driveFileId);
-      }
-
-      validateSavedFile(savedFile);
-
-      // Create NOC record in MongoDB
-      const [noc] = await NOC.create(
-        [
-          {
+          const current = await NOC.findOne({
             application: application._id,
-            student: student._id,
-            organisation: idOf(application.organisation),
-            referenceNumber,
-            generatedBy,
+          }).session(session);
+
+          if (current && current.status !== "generated") {
+            throw new APIERR(HTTP_STATUS.BAD_REQUEST, "NOC has been revoked");
+          }
+
+          if (
+            current &&
+            (String(current.student) !== String(student._id) ||
+              String(current.organisation) !== String(organisation))
+          ) {
+            throw new APIERR(409, "NOC does not match the application");
+          }
+
+          if (regenerate && !current) {
+            throw new APIERR(
+              HTTP_STATUS.NOT_FOUND,
+              "NOC has not been generated",
+            );
+          }
+
+          if (application.status === NOC_SENT_STATUS && !current) {
+            throw new APIERR(409, "Dispatched application has no NOC record");
+          }
+
+          // Find the permanent NOC group.
+          const anchor = await NOC.findOne({
+            groupKey,
+            groupAnchor: true,
+          }).session(session);
+
+          if (current?.groupKey && (!anchor || current.groupKey !== groupKey)) {
+            throw new APIERR(409, "NOC group membership changed");
+          }
+
+          // Only an actively running dispatch blocks generation.
+          // Previously completed dispatches do not block new students.
+          if (anchor?.dispatchInProgress) {
+            throw new APIERR(
+              409,
+              "NOC dispatch is currently in progress. Please retry.",
+            );
+          }
+
+          if (anchor?.status === "revoked") {
+            throw new APIERR(409, "The matching NOC group has been revoked");
+          }
+
+          // Include previously dispatched applications.
+          const candidates = await StudentApplication.find({
+            organisation,
+
+            tentativeStartDate: dateRange(application.tentativeStartDate),
+
+            tentativeEndDate: dateRange(application.tentativeEndDate),
+
+            status: {
+              $in: eligibleStatuses,
+            },
+          })
+            .populate("student")
+            .populate("organisation")
+            .sort({ _id: 1 })
+            .session(session);
+
+          const matching = candidates.filter(
+            (item) =>
+              item.student &&
+              getDepartmentCode(item.student.department) === department,
+          );
+
+          if (
+            !matching.length ||
+            !matching.some((item) => String(item._id) === String(applicationId))
+          ) {
+            throw new APIERR(409, "No matching approved applications");
+          }
+
+          const matchingIds = matching.map((item) => item._id);
+
+          const existing = await NOC.find({
+            application: {
+              $in: matchingIds,
+            },
+          }).session(session);
+
+          const byApplication = new Map(
+            existing.map((noc) => [String(noc.application), noc]),
+          );
+
+          if (existing.some((noc) => noc.dispatchInProgress)) {
+            throw new APIERR(
+              409,
+              "A matching NOC dispatch is currently in progress",
+            );
+          }
+
+          if (existing.some((noc) => noc.status !== "generated")) {
+            throw new APIERR(409, "A matching NOC has been revoked");
+          }
+
+          if (
+            existing.some((noc) => noc.groupKey && noc.groupKey !== groupKey)
+          ) {
+            throw new APIERR(409, "A matching NOC belongs to another group");
+          }
+
+          // Validate application-to-NOC relationships.
+          for (const item of matching) {
+            const noc = byApplication.get(String(item._id));
+
+            if (item.noc && String(item.noc) !== String(noc?._id)) {
+              throw new APIERR(
+                409,
+                "An application has an inconsistent NOC reference",
+              );
+            }
+
+            if ((item.status === NOC_SENT_STATUS || item.nocSentAt) && !noc) {
+              throw new APIERR(
+                409,
+                "A previously dispatched application has no NOC record",
+              );
+            }
+
+            if (
+              noc &&
+              (String(noc.student) !== String(item.student._id) ||
+                String(noc.organisation) !== String(organisation))
+            ) {
+              throw new APIERR(
+                409,
+                "An existing NOC does not match its application",
+              );
+            }
+          }
+
+          // Support old NOCs created before group metadata existed.
+          const legacyNocs = existing.filter((noc) => !noc.groupKey);
+
+          const legacyReferences = [
+            ...new Set(
+              legacyNocs.map((noc) => noc.referenceNumber).filter(Boolean),
+            ),
+          ];
+
+          if (legacyReferences.length) {
+            const outsideGroupNoc = await NOC.exists({
+              referenceNumber: {
+                $in: legacyReferences,
+              },
+              application: {
+                $nin: matchingIds,
+              },
+            }).session(session);
+
+            if (outsideGroupNoc) {
+              throw new APIERR(
+                409,
+                "A legacy reference is shared with applications outside this group",
+              );
+            }
+          }
+
+          const legacyNoc = [...legacyNocs].sort(
+            (a, b) =>
+              new Date(a.generatedAt).getTime() -
+                new Date(b.generatedAt).getTime() ||
+              String(a._id).localeCompare(String(b._id)),
+          )[0];
+
+          if (anchor) {
+            const members = await NOC.find({
+              groupKey,
+            }).session(session);
+
+            const matchingIdSet = new Set(matchingIds.map(String));
+
+            if (
+              members.some((noc) => !matchingIdSet.has(String(noc.application)))
+            ) {
+              throw new APIERR(409, "Existing NOC group membership changed");
+            }
+
+            // Avoid regenerating the same NOC unnecessarily.
+            const alreadyGrouped = matching.every((item) => {
+              const noc = byApplication.get(String(item._id));
+
+              return (
+                noc &&
+                noc.groupKey === groupKey &&
+                noc.referenceNumber === anchor.referenceNumber &&
+                noc.driveFileId === anchor.driveFileId &&
+                Number(noc.groupVersion || 0) ===
+                  Number(anchor.groupVersion || 0) &&
+                item.status !== SPOC_APPROVED_STATUS
+              );
+            });
+
+            if (!regenerate && current && alreadyGrouped) {
+              result = current;
+              return;
+            }
+
+            // Force a write conflict if Admin starts dispatch
+            // during the generation transaction.
+            const locked = await NOC.updateOne(
+              {
+                _id: anchor._id,
+                status: "generated",
+                dispatchInProgress: {
+                  $ne: true,
+                },
+              },
+              {
+                $inc: {
+                  groupVersion: 1,
+                },
+              },
+              {
+                session,
+              },
+            );
+
+            if (!locked.matchedCount) {
+              throw new APIERR(409, "NOC group is currently being dispatched");
+            }
+          }
+
+          const primaryNoc = anchor || legacyNoc;
+
+          // Reuse the original reference number.
+          const referenceNumber =
+            primaryNoc?.referenceNumber ||
+            (await createNocReference({
+              department,
+              session,
+            }));
+
+          const primaryId = String(primaryNoc?.application || application._id);
+          const generatedAt = new Date();
+          const academicYear =
+            primaryNoc?.academicYear ||
+            Number(
+              new Intl.DateTimeFormat("en", {
+                timeZone: "Asia/Kolkata",
+                year: "numeric",
+              }).format(generatedAt),
+            );
+
+          const groupVersion =
+            Math.max(0, ...existing.map((noc) => getNocVersion(noc))) + 1;
+
+          // Preserve every existing PDF before replacing the current one.
+          const revisionHistory = buildNocRevisionHistory({
+            existingNocs: existing,
+            anchor,
+          });
+
+          // Retain the existing organisation Gmail draft.
+          const draftRecords = existing.filter(
+            (noc) => noc.organisationDraftId,
+          );
+
+          const distinctDrafts = new Set(
+            draftRecords.map(
+              (noc) =>
+                `${noc.organisationDraftMailbox}:${noc.organisationDraftId}`,
+            ),
+          );
+
+          if (distinctDrafts.size > 1) {
+            throw new APIERR(
+              409,
+              "Multiple legacy organisation drafts exist. Reconcile the drafts before merging this group.",
+            );
+          }
+
+          const previousDraft = draftRecords[0] || null;
+
+          const previousDraftVersion =
+            Number(previousDraft?.organisationDraftVersion) ||
+            (previousDraft ? getNocVersion(previousDraft) : 0);
+
+          // Capture previously dispatched versions before
+          // updating the NOC records.
+          const previousDispatches = new Map(
+            matching.map((item) => {
+              const noc = byApplication.get(String(item._id));
+
+              const sentVersion = getApplicationSentVersion(item, noc);
+
+              return [
+                String(item._id),
+                {
+                  sentVersion,
+                  sentAt: item.nocSentAt || noc?.lastDispatchedAt || null,
+                  driveFileId:
+                    noc?.lastDispatchedDriveFileId ||
+                    (sentVersion > 0 ? noc?.driveFileId : null),
+                },
+              ];
+            }),
+          );
+
+          // Keep the group anchor first.
+          matching.sort(
+            (a, b) =>
+              Number(String(b._id) === primaryId) -
+              Number(String(a._id) === primaryId),
+          );
+
+          const items = matching.map((item) => ({
+            application: item,
+            student: {
+              ...item.student.toObject(),
+              semester: item.semester,
+            },
+          }));
+
+          // Preserve the base reference in MongoDB.
+          // Show the revision number in the generated document.
+          const documentReference = referenceNumber;
+
+          const pdfBuffer = await buildBulkNocPdfBuffer({
+            items,
+            referenceNumber: documentReference,
             generatedAt,
             academicYear,
             department,
+            spocIds: [generatedBy],
+            admin,
+          });
+
+          validatePdfBuffer(pdfBuffer);
+
+          const fileName = buildNocFileName(
+            `${referenceNumber}-V${groupVersion}`,
+          );
+
+          const savedFile = await saveNocPdf({
+            pdfBuffer,
+            academicYear,
+            department,
+            fileName,
+          });
+
+          if (savedFile?.driveFileId) {
+            savedDriveFileIds.add(savedFile.driveFileId);
+          }
+
+          validateSavedFile(savedFile);
+
+          const storage = {
             storageProvider: savedFile.storageProvider,
             driveFileId: savedFile.driveFileId,
             fileName: savedFile.fileName || fileName,
             filePath: savedFile.driveFileId,
-            fileUrl: `/applications/spoc/${application._id}/noc/pdf`,
             fileMimeType: savedFile.mimeType || "application/pdf",
-            fileSize: savedFile.fileSize || pdfBuffer.length,
-            status: "generated",
-          },
-        ],
-        { session },
-      );
+            fileSize: savedFile.fileSize ?? pdfBuffer.length,
+          };
 
-      // Forward generated NOC to Admin
-      const updateResult = await StudentApplication.updateOne(
-        {
-          _id: application._id,
-          status: "approved_by_spoc",
-        },
-        {
-          $set: {
-            status: "pending_admin_approval",
-            noc: noc._id,
-            nocGeneratedAt: generatedAt,
-            nocSentAt: null,
-          },
-        },
-        {
-          session,
-          runValidators: true,
-        },
-      );
+          const groupData = {
+            ...storage,
+            referenceNumber,
+            generatedAt,
+            academicYear,
+            department,
+            groupKey,
+            groupVersion,
+            generatedBy,
+            dispatchStartedAt: null,
+            dispatchInProgress: false,
+            dispatchToken: null,
+            // Preserve the Gmail draft ID for future updates.
+            organisationDraftId: previousDraft?.organisationDraftId || null,
+            organisationDraftMailbox:
+              previousDraft?.organisationDraftMailbox || null,
+            organisationDraftCreatedAt:
+              previousDraft?.organisationDraftCreatedAt || null,
+            organisationDraftUpdatedAt:
+              previousDraft?.organisationDraftUpdatedAt || null,
+            organisationDraftVersion: previousDraftVersion,
+            organisationDraftStatus: "pending",
+            organisationDraftError: null,
+          };
 
-      if (updateResult.modifiedCount !== 1) {
-        throw new APIERR(
-          409,
-          "Application status changed during NOC generation",
+          for (const item of matching) {
+            let noc = byApplication.get(String(item._id));
+            const isGroupAnchor = String(item._id) === primaryId;
+            const previousDispatch = previousDispatches.get(String(item._id));
+            const sentVersion = previousDispatch?.sentVersion || 0;
+            const payload = {
+              ...groupData,
+              groupAnchor: isGroupAnchor,
+              lastDispatchedVersion: sentVersion,
+              lastDispatchedAt: previousDispatch?.sentAt || null,
+              lastDispatchedDriveFileId: previousDispatch?.driveFileId || null,
+              fileUrl: `/applications/spoc/${item._id}/noc/pdf`,
+              // Store shared historical versions on the anchor.
+              ...(isGroupAnchor ? { revisionHistory } : {}),
+            };
+
+            if (noc) {
+              // Do not delete historical or previously issued PDFs.
+              Object.assign(noc, payload);
+
+              await noc.save({
+                session,
+              });
+            } else {
+              [noc] = await NOC.create(
+                [
+                  {
+                    ...payload,
+                    application: item._id,
+                    student: item.student._id,
+                    organisation,
+                    status: "generated",
+                  },
+                ],
+                {
+                  session,
+                },
+              );
+            }
+
+            // Previously dispatched students also require
+            // the revised NOC to be approved by Admin.
+            const updateResult = await StudentApplication.updateOne(
+              {
+                _id: item._id,
+                status: {
+                  $in: eligibleStatuses,
+                },
+              },
+              {
+                $set: {
+                  status: PENDING_ADMIN_STATUS,
+                  noc: noc._id,
+                  nocGeneratedAt: generatedAt,
+                  // Keep the previous successful dispatch timestamp.
+                  nocSentAt: previousDispatch?.sentAt || null,
+                  nocVersion: groupVersion,
+                  nocSentVersion: sentVersion,
+                  nocRevisionPending:
+                    sentVersion > 0 && sentVersion < groupVersion,
+                },
+              },
+              {
+                session,
+                runValidators: true,
+              },
+            );
+
+            if (!updateResult.matchedCount) {
+              throw new APIERR(
+                409,
+                "Application status changed during NOC generation",
+              );
+            }
+
+            if (String(item._id) === String(applicationId)) {
+              result = noc;
+            }
+          }
+
+          console.info(
+            `NOC ${referenceNumber} version ${groupVersion} generated for ${matching.length} students`,
+          );
+
+          console.info(
+            `Current NOC Google Drive file: ${savedFile.driveFileId}`,
+          );
+
+          console.info(
+            `Previous organisation draft preserved: ${Boolean(previousDraft)}`,
+          );
+        });
+
+        if (!result) {
+          throw new APIERR(500, "NOC generation did not return a record");
+        }
+
+        return result;
+      } catch (error) {
+        if (error.code !== 11000 || attempt === 3) {
+          throw error;
+        }
+
+        console.warn(
+          `Concurrent NOC generation detected. Retrying attempt ${attempt + 2}`,
         );
+      } finally {
+        await session.endSession();
       }
-
-      generatedNoc = noc;
-
-      if (updateResult.modifiedCount !== 1) {
-        throw new APIERR(
-          409,
-          "Application status changed during NOC generation",
-        );
-      }
-
-      generatedNoc = noc;
-    });
-
-    // Clean files created by failed transaction retries
-    await cleanupOrphanDriveFiles(savedDriveFileIds);
-
-    console.info(
-      `NOC ${generatedNoc.referenceNumber} generated and available for admin approval`,
-    );
-
-    return generatedNoc;
-  } catch (error) {
-    await cleanupOrphanDriveFiles(savedDriveFileIds);
-
-    throw error;
+    }
   } finally {
-    await session.endSession();
+    // Only clean up orphan uploads from failed transactions.
+    // Historical PDFs remain preserved.
+    await cleanupOrphanDriveFiles(savedDriveFileIds);
   }
 };
 
-/* 
- GENERATE BULK NOCs
+export const generateNoc = async ({ applicationId, generatedBy }) => {
+  validateObjectId(applicationId, "Invalid application ID");
 
-Applications are grouped by organisation and department.
-All generated NOCs are forwarded to Admin.
-No NOC email is sent from this function.
- */
+  validateObjectId(generatedBy, "Invalid SPOC user ID");
+
+  return generateGroupedNoc({
+    applicationId,
+    generatedBy,
+    regenerate: false,
+  });
+};
+
 export const generateBulkNoc = async ({ applicationIds, generatedBy }) => {
-  if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
+  if (!Array.isArray(applicationIds) || !applicationIds.length) {
     throw new APIERR(
       HTTP_STATUS.BAD_REQUEST,
       "applicationIds must be a non-empty array",
@@ -1128,370 +1561,70 @@ export const generateBulkNoc = async ({ applicationIds, generatedBy }) => {
   }
 
   validateObjectId(generatedBy, "Invalid SPOC user ID");
-  // Remove duplicate application IDs
-  const uniqueIds = [...new Set(applicationIds.map(String))];
-  uniqueIds.forEach((id) =>
-    validateObjectId(id, `Invalid application ID: ${id}`),
-  );
 
-  const adminUser = await getHeadAdmin();
-  const session = await mongoose.startSession();
-  const savedDriveFileIds = new Set();
-  let result = null;
+  const ids = [...new Set(applicationIds.map(String))];
 
-  try {
-    await session.withTransaction(async () => {
-      const groupsResult = [];
-      const skipped = [];
+  ids.forEach((id) => validateObjectId(id, `Invalid application ID: ${id}`));
 
-      // Fetch applications
-      const applications = await StudentApplication.find({
-        _id: {
-          $in: uniqueIds,
-        },
-      })
-        .populate("student")
-        .populate("organisation")
-        .session(session);
+  const groups = new Map();
+  const skipped = [];
 
-      const foundIds = new Set(
-        applications.map((application) => String(application._id)),
-      );
+  for (const applicationId of ids) {
+    try {
+      const noc = await generateGroupedNoc({
+        applicationId,
+        generatedBy,
+        regenerate: false,
+      });
 
-      // Track missing applications
-      for (const id of uniqueIds) {
-        if (!foundIds.has(id)) {
-          skipped.push({
-            applicationId: id,
+      const key = noc.groupKey || noc.referenceNumber;
 
-            reason: "Application not found",
-          });
-        }
-      }
+      groups.set(key, noc);
+    } catch (error) {
+      skipped.push({
+        applicationId,
+        reason: error.message,
+      });
+    }
+  }
 
-      // Check existing NOC records
-      const existingNocs = await NOC.find({
-        application: {
-          $in: uniqueIds,
-        },
-      })
-        .session(session)
-        .lean();
+  const result = [];
 
-      const existingNocMap = new Map(
-        existingNocs.map((noc) => [String(noc.application), noc]),
-      );
-
-      // Filter eligible applications
-      const eligible = [];
-
-      for (const application of applications) {
-        const existingNoc = existingNocMap.get(String(application._id));
-
-        if (existingNoc) {
-          if (
-            existingNoc.status === "generated" &&
-            application.status === SPOC_APPROVED_STATUS &&
-            String(existingNoc.student) === String(idOf(application.student)) &&
-            String(existingNoc.organisation) ===
-              String(idOf(application.organisation))
-          ) {
-            await StudentApplication.updateOne(
-              {
-                _id: application._id,
-                status: SPOC_APPROVED_STATUS,
-              },
-              {
-                $set: {
-                  status: PENDING_ADMIN_STATUS,
-                  noc: existingNoc._id,
-                  nocGeneratedAt: existingNoc.generatedAt,
-                  nocSentAt: null,
-                },
-              },
-              { session },
-            );
+  for (const noc of groups.values()) {
+    const nocs = await NOC.find(
+      noc.groupKey
+        ? {
+            groupKey: noc.groupKey,
           }
-
-          skipped.push({
-            applicationId: String(application._id),
-            reason: "NOC already generated",
-          });
-
-          continue;
-        }
-
-        if (application.noc) {
-          skipped.push({
-            applicationId: String(application._id),
-            reason:
-              "Application has an existing NOC reference that requires verification",
-          });
-
-          continue;
-        }
-
-        if (application.status !== SPOC_APPROVED_STATUS) {
-          skipped.push({
-            applicationId: String(application._id),
-            reason: `Application status is ${application.status}`,
-          });
-
-          continue;
-        }
-
-        if (!application.organisation) {
-          skipped.push({
-            applicationId: String(application._id),
-            reason: "Organisation not found",
-          });
-
-          continue;
-        }
-
-        eligible.push(application);
-      }
-
-      // Fetch student records as plain objects
-      const students = await Student.find({
-        _id: {
-          $in: eligible
-            .map((application) => idOf(application.student))
-            .filter(isValidId),
-        },
-      })
-        .session(session)
-        .lean();
-
-      const studentMap = new Map(
-        students.map((student) => [String(student._id), student]),
-      );
-
-      // Group applications
-      const groups = new Map();
-
-      for (const application of eligible) {
-        const student = studentMap.get(String(idOf(application.student)));
-
-        if (!student) {
-          skipped.push({
-            applicationId: String(application._id),
-            reason: "Student not found",
-          });
-
-          continue;
-        }
-        const department = student.department || application.department;
-        if (!department) {
-          skipped.push({
-            applicationId: String(application._id),
-            reason: "Student department is required",
-          });
-          continue;
-        }
-        const organisationId = String(idOf(application.organisation));
-        const departmentCode = getDepartmentCode(department);
-
-        // Keep students with different internship details
-        // or different reviewers in separate PDFs.
-        const key = JSON.stringify([
-          organisationId,
-          departmentCode,
-          application.designation,
-          application.organisationsEmployye,
-          application.semester,
-          application.tentativeStartDate,
-          application.tentativeEndDate,
-          String(idOf(application.tpoReviewedBy)),
-          String(idOf(application.spocReviewedBy)),
-        ]);
-
-        if (!groups.has(key)) {
-          groups.set(key, {
-            organisationId,
-            departmentCode,
-            department,
-            items: [],
-          });
-        }
-
-        groups.get(key).items.push({
-          application,
-          student,
-        });
-      }
-
-      // Generate one PDF for each eligible group
-      for (const group of groups.values()) {
-        // Create group reference number
-        const referenceNumber = await createNocReference({
-          department: group.department,
-          session,
-        });
-        const generatedAt = new Date();
-        const academicYear = Number(
-          new Intl.DateTimeFormat("en", {
-            timeZone: "Asia/Kolkata",
-            year: "numeric",
-          }).format(generatedAt),
-        );
-
-        // Generate group NOC PDF
-        const pdfBuffer = await buildBulkNocPdfBuffer({
-          items: group.items,
-          referenceNumber,
-          generatedAt,
-          academicYear,
-          department: group.department,
-          spocIds: [generatedBy],
-          admin: adminUser,
-        });
-
-        validatePdfBuffer(pdfBuffer);
-        const fileName = buildNocFileName(referenceNumber);
-        // Upload bulk PDF to Google Drive
-        const savedFile = await saveNocPdf({
-          pdfBuffer,
-          academicYear,
-          department: group.departmentCode,
-          fileName,
-        });
-        // Track uploaded files
-        if (savedFile?.driveFileId) {
-          savedDriveFileIds.add(savedFile.driveFileId);
-        }
-        validateSavedFile(savedFile);
-        // Create one NOC record per student application
-        const nocDocs = await NOC.create(
-          group.items.map(({ application, student }) => ({
-            application: application._id,
-            student: student._id,
-            organisation: idOf(application.organisation),
-            referenceNumber,
-            generatedBy,
-            generatedAt,
-            academicYear,
-            department: group.department,
-            storageProvider: savedFile.storageProvider,
-            driveFileId: savedFile.driveFileId,
-            fileName: savedFile.fileName || fileName,
-            filePath: savedFile.driveFileId,
-            fileUrl: `/applications/spoc/${application._id}/noc/pdf`,
-            fileMimeType: savedFile.mimeType || "application/pdf",
-            fileSize: savedFile.fileSize || pdfBuffer.length,
-            status: "generated",
-          })),
-          {
-            session,
-            ordered: true,
+        : {
+            referenceNumber: noc.referenceNumber,
           },
-        );
-
-        // Forward all generated NOCs to Admin
-        const updateResult = await StudentApplication.bulkWrite(
-          nocDocs.map((noc) => ({
-            updateOne: {
-              filter: {
-                _id: noc.application,
-                status: SPOC_APPROVED_STATUS,
-              },
-              update: {
-                $set: {
-                  status: PENDING_ADMIN_STATUS,
-                  noc: noc._id,
-                  nocGeneratedAt: generatedAt,
-                  nocSentAt: null,
-                },
-              },
-            },
-          })),
-          {
-            session,
-            ordered: true,
-          },
-        );
-
-        if (updateResult.modifiedCount !== nocDocs.length) {
-          throw new APIERR(
-            409,
-            "One or more application statuses changed during bulk NOC generation",
-          );
-        }
-
-        groupsResult.push({
-          referenceNumber,
-          department: group.departmentCode,
-          organisation: group.organisationId,
-          applicationIds: nocDocs.map((noc) => String(noc.application)),
-          nocs: nocDocs,
-        });
-      }
-
-      result = {
-        groups: groupsResult,
-        skipped,
-      };
-    });
-
-    await cleanupOrphanDriveFiles(savedDriveFileIds);
-
-    console.info(
-      `${result.groups.length} NOC groups generated and available for Admin approval`,
     );
 
-    return result;
-  } catch (error) {
-    await cleanupOrphanDriveFiles(savedDriveFileIds);
+    result.push({
+      referenceNumber: noc.referenceNumber,
 
-    throw error;
-  } finally {
-    await session.endSession();
+      department: noc.department,
+
+      organisation: noc.organisation,
+
+      applicationIds: nocs.map((item) => String(item.application)),
+
+      nocs,
+    });
   }
-};
 
-// ============================================================
-// REGENERATE EXISTING NOC
-//
-// Allowed only before Admin dispatch.
-//
-// Preserves:
-// - NOC record
-// - Reference number
-// - Generation date
-// - Academic year
-//
-// No email is sent here.
-// ============================================================
+  return {
+    groups: result,
+    skipped,
+  };
+};
 
 export const regenerateNoc = async ({ applicationId, generatedBy }) => {
   validateObjectId(applicationId, "Invalid application ID");
+
   validateObjectId(generatedBy, "Invalid SPOC user ID");
-  const application = await StudentApplication.findById(applicationId)
-    .populate("student")
-    .populate("organisation");
 
-  if (!application) {
-    throw new APIERR(HTTP_STATUS.NOT_FOUND, "Application not found");
-  }
-
-  // Prevent modification of NOCs already sent by Admin
-  if (application.status === NOC_SENT_STATUS) {
-    throw new APIERR(
-      HTTP_STATUS.BAD_REQUEST,
-      "NOC has already been approved and sent by Admin",
-    );
-  }
-
-  if (
-    ![SPOC_APPROVED_STATUS, PENDING_ADMIN_STATUS].includes(application.status)
-  ) {
-    throw new APIERR(
-      HTTP_STATUS.BAD_REQUEST,
-      "Application is not eligible for NOC regeneration",
-    );
-  }
-
-  // Find existing NOC
   const noc = await NOC.findOne({
     application: applicationId,
   });
@@ -1499,7 +1632,7 @@ export const regenerateNoc = async ({ applicationId, generatedBy }) => {
   if (!noc) {
     throw new APIERR(
       HTTP_STATUS.NOT_FOUND,
-      "NOC has not been generated for this application yet",
+      "NOC has not been generated for this application",
     );
   }
 
@@ -1510,172 +1643,11 @@ export const regenerateNoc = async ({ applicationId, generatedBy }) => {
     );
   }
 
-  // Prevent regenerating just one record of a shared PDF
-  const sharedNocCount = noc.driveFileId
-    ? await NOC.countDocuments({
-        driveFileId: noc.driveFileId,
-      })
-    : 1;
-
-  if (sharedNocCount > 1) {
-    throw new APIERR(
-      HTTP_STATUS.BAD_REQUEST,
-      "This NOC belongs to a shared bulk PDF and must be regenerated as a group",
-    );
-  }
-
-  // Fetch plain student object
-  const student = await Student.findById(idOf(application.student)).lean();
-
-  if (!student) {
-    throw new APIERR(HTTP_STATUS.NOT_FOUND, "Student not found");
-  }
-
-  if (!application.organisation) {
-    throw new APIERR(HTTP_STATUS.NOT_FOUND, "Organisation not found");
-  }
-
-  const department =
-    noc.department || student.department || application.department;
-
-  if (!department) {
-    throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Student department is required");
-  }
-
-  const adminUser = await getHeadAdmin();
-
-  // Regenerate PDF using existing reference number
-  const pdfBuffer = await buildNocPdfBuffer({
-    application,
-    student,
-    referenceNumber: noc.referenceNumber,
-    generatedAt: noc.generatedAt,
-    academicYear: noc.academicYear,
-    department,
-    spocIds: [noc.generatedBy, generatedBy].filter(Boolean),
-    admin: adminUser,
+  return generateGroupedNoc({
+    applicationId,
+    generatedBy,
+    regenerate: true,
   });
-  validatePdfBuffer(pdfBuffer);
-  const fileName = buildNocFileName(noc.referenceNumber);
-
-  // Upload regenerated PDF
-  const savedFile = await saveNocPdf({
-    pdfBuffer,
-    academicYear: noc.academicYear,
-    department: getDepartmentCode(department),
-    fileName,
-  });
-
-  const newDriveFileIds = new Set();
-
-  if (savedFile?.driveFileId) {
-    newDriveFileIds.add(savedFile.driveFileId);
-  }
-
-  try {
-    validateSavedFile(savedFile);
-  } catch (error) {
-    await cleanupOrphanDriveFiles(newDriveFileIds);
-
-    throw error;
-  }
-
-  const previousStorageProvider = noc.storageProvider;
-  const previousDriveFileId = noc.driveFileId;
-  const session = await mongoose.startSession();
-  let updatedNoc = null;
-
-  try {
-    await session.withTransaction(async () => {
-      const currentApplication =
-        await StudentApplication.findById(applicationId).session(session);
-
-      if (
-        !currentApplication ||
-        ![SPOC_APPROVED_STATUS, PENDING_ADMIN_STATUS].includes(
-          currentApplication.status,
-        )
-      ) {
-        throw new APIERR(
-          409,
-          "Application is no longer eligible for regeneration",
-        );
-      }
-
-      updatedNoc = await NOC.findOneAndUpdate(
-        {
-          _id: noc._id,
-          status: "generated",
-          driveFileId: previousDriveFileId,
-        },
-
-        {
-          $set: {
-            storageProvider: savedFile.storageProvider,
-            driveFileId: savedFile.driveFileId,
-            fileName: savedFile.fileName || fileName,
-            filePath: savedFile.driveFileId,
-            fileUrl: `/applications/spoc/${application._id}/noc/pdf`,
-            fileMimeType: savedFile.mimeType || "application/pdf",
-            fileSize: savedFile.fileSize || pdfBuffer.length,
-          },
-        },
-        {
-          new: true,
-          session,
-          runValidators: true,
-        },
-      );
-
-      if (!updatedNoc) {
-        throw new APIERR(409, "NOC was modified during regeneration");
-      }
-
-      // Keep application waiting for Admin approval
-      await StudentApplication.updateOne(
-        {
-          _id: application._id,
-          status: {
-            $in: [SPOC_APPROVED_STATUS, PENDING_ADMIN_STATUS],
-          },
-        },
-
-        {
-          $set: {
-            status: PENDING_ADMIN_STATUS,
-            noc: updatedNoc._id,
-            nocGeneratedAt: updatedNoc.generatedAt,
-            nocSentAt: null,
-          },
-        },
-        {
-          session,
-          runValidators: true,
-        },
-      );
-    });
-  } catch (error) {
-    await cleanupOrphanDriveFiles(newDriveFileIds);
-
-    throw error;
-  } finally {
-    await session.endSession();
-  }
-
-  // Delete previous PDF only if no NOC references it
-  if (
-    previousStorageProvider === "google_drive" &&
-    previousDriveFileId &&
-    previousDriveFileId !== savedFile.driveFileId
-  ) {
-    await cleanupOrphanDriveFiles(new Set([previousDriveFileId]));
-  }
-
-  console.info(
-    `NOC ${updatedNoc.referenceNumber} regenerated and available for Admin approval`,
-  );
-
-  return updatedNoc;
 };
 
 // Get NOC by application

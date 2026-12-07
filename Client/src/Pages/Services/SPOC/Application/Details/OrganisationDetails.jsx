@@ -1,4 +1,4 @@
-import { Building2, MapPin, Mail, Phone } from "lucide-react";
+import { Building2, MapPin, Mail, Link } from "lucide-react";
 import { DetailsCard, DetailItem } from "./DetailComponents";
 
 export default function OrganisationDetails({ organisation }) {
@@ -17,17 +17,18 @@ export default function OrganisationDetails({ organisation }) {
         <DetailItem
           icon={<MapPin size={16} />}
           label="Location"
-          value={organisation.location}
+          value={organisation?.location}
         />
         <DetailItem
           icon={<Mail size={16} />}
           label="Contact Email"
-          value={organisation.email}
+          value={organisation?.email}
         />
         <DetailItem
-          icon={<Phone size={16} />}
-          label="Contact Phone"
-          value={organisation.phone}
+          icon={<Link size={16} />}
+          label="Organisation Site"
+          value={organisation?.site}
+          isLink
         />
       </div>
     </DetailsCard>

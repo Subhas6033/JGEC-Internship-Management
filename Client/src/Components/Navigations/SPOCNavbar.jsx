@@ -123,53 +123,7 @@ const SPOCNavbar = ({ onMenuClick }) => {
             sm:gap-3
           "
         >
-          {/* Notifications */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="Notifications — 2 unread"
-            className="
-              relative
-              size-9
-              shrink-0
-              rounded-lg
-              p-0!
-              text-ink-muted
-              hover:bg-cream-dark/90
-              hover:text-ink
-              active:scale-95
-              focus-visible:ring-brand-500/30
-            "
-            onClick={() => navigate("/spoc/notifications")}
-          >
-            <Bell size={25} strokeWidth={2} />
-
-            {/* Notification badge */}
-            <span
-              aria-hidden="true"
-              className="
-                absolute
-                right-0.5
-                top-0.5
-                flex
-                size-4
-                items-center
-                justify-center
-                rounded-full
-                border-2
-                border-cream
-                bg-danger
-                text-[9px]
-                font-bold
-                leading-none
-                text-white
-                shadow-sm
-              "
-            >
-              2
-            </span>
-          </Button>
+          {/* Notifications => Future Update */}
 
           {/* Profile Sections */}
           <div
