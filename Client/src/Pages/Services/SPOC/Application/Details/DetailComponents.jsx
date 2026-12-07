@@ -25,15 +25,27 @@ export const DetailsCard = ({
   </Card>
 );
 
-export const DetailItem = ({ icon, label, value }) => (
+export const DetailItem = ({ icon, label, value, isLink = false }) => (
   <div className="min-w-0">
     <p className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
       {icon}
       {label}
     </p>
-    <p className="wrap-break-word text-sm font-medium leading-6 text-slate-800">
-      {value ?? "—"}
-    </p>
+
+    {isLink && value && /^https?:\/\//i.test(value) ? (
+      <a
+        href={value}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="wrap-break-word text-sm font-medium leading-6 text-blue-600 transition-colors hover:text-blue-800 hover:underline"
+      >
+        {value}
+      </a>
+    ) : (
+      <p className="wrap-break-word text-sm font-medium leading-6 text-slate-800">
+        {value ?? "—"}
+      </p>
+    )}
   </div>
 );
 

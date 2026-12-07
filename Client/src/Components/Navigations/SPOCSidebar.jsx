@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   UserRound,
   X,
+  Award,
 } from "lucide-react";
 import { NavLink, Link } from "react-router-dom";
 
@@ -23,6 +24,11 @@ const navigation = [
     label: "NOCs",
     to: "/spoc/nocs",
     icon: FileCheck2,
+  },
+  {
+    label: "Experience Certificates",
+    to: "/spoc/experience-certificates",
+    icon: Award,
   },
   {
     label: "Profile",

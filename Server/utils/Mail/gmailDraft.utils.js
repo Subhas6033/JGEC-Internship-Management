@@ -16,7 +16,7 @@ const getRequiredEnv = (name) => {
   return value;
 };
 
-// Get the OAuth token belonging to the actual SPOC
+// Get the OAuth token belonging to the actual SPOC.
 const getSpocRefreshToken = (spocEmail) => {
   const email = normalizeEmail(spocEmail);
 
@@ -37,7 +37,7 @@ const getSpocRefreshToken = (spocEmail) => {
   return refreshToken;
 };
 
-// Create Gmail API client for the concerned SPOC
+// Create Gmail API client.
 const getSpocGmailClient = (spocEmail) => {
   const oauth2Client = new google.auth.OAuth2(
     getRequiredEnv("GOOGLE_CLIENT_ID"),
@@ -55,21 +55,16 @@ const getSpocGmailClient = (spocEmail) => {
   });
 };
 
-// This transport does NOT send an email.
-// It only generates the raw MIME message.
+// This transport generates MIME messages only.
+// It never sends organisation emails.
 const mimeTransporter = nodemailer.createTransport({
   streamTransport: true,
   buffer: true,
   newline: "windows",
 });
 
-/**
- * Save an organisation NOC email as a Gmail draft.
- *
- * This function NEVER sends the organisation email.
- */
-export const createSpocGmailDraft = async ({
-  spocEmail,
+const buildRawDraftMessage = async ({
+  senderEmail,
   spocName,
   to,
   cc = [],
@@ -79,14 +74,12 @@ export const createSpocGmailDraft = async ({
   fileName,
   pdfBuffer,
 }) => {
-  const senderEmail = normalizeEmail(spocEmail);
-
-  if (!senderEmail) {
-    throw new Error("SPOC email is required");
-  }
-
   if (!subject || !html) {
     throw new Error("Draft subject and body are required");
+  }
+
+  if (!fileName) {
+    throw new Error("NOC filename is required");
   }
 
   if (
@@ -97,22 +90,19 @@ export const createSpocGmailDraft = async ({
     throw new Error("Invalid NOC PDF attachment");
   }
 
-  const gmail = getSpocGmailClient(senderEmail);
-
-  // Construct the email without sending it
   const mimeMessage = await mimeTransporter.sendMail({
     from: {
       name: spocName || "Internship Coordinator, JGEC",
+
       address: senderEmail,
     },
-    /*    Leave recipient blank when organisation email
-     is unavailable. SPOC can enter it manually. */
     to: to || undefined,
     cc: cc.length ? cc : undefined,
     replyTo: senderEmail,
     subject,
     html,
     text,
+
     attachments: [
       {
         filename: fileName,
@@ -123,11 +113,102 @@ export const createSpocGmailDraft = async ({
     ],
   });
 
-  const raw = Buffer.from(mimeMessage.message).toString("base64url");
+  return Buffer.from(mimeMessage.message).toString("base64url");
+};
 
-  // IMPORTANT:
-  // drafts.create saves the email without sending it.
-  // Use the concerned SPOC email as the mailbox ID.
+const isDraftNotFound = (error) => {
+  const status = Number(error.response?.status || error.code);
+
+  return status === 404;
+};
+
+// Create or update a Gmail organisation NOC draft.
+export const createSpocGmailDraft = async ({
+  spocEmail,
+  spocName,
+  to,
+  cc = [],
+  subject,
+  html,
+  text,
+  fileName,
+  pdfBuffer,
+
+  existingDraftId = null,
+
+  existingDraftMailbox = null,
+}) => {
+  const senderEmail = normalizeEmail(spocEmail);
+
+  if (!senderEmail) {
+    throw new Error("SPOC email is required");
+  }
+
+  if (
+    existingDraftId &&
+    existingDraftMailbox &&
+    normalizeEmail(existingDraftMailbox) !== senderEmail
+  ) {
+    throw new Error("Existing Gmail draft belongs to another SPOC mailbox");
+  }
+
+  const gmail = getSpocGmailClient(senderEmail);
+
+  const raw = await buildRawDraftMessage({
+    senderEmail,
+    spocName,
+    to,
+    cc,
+    subject,
+    html,
+    text,
+    fileName,
+    pdfBuffer,
+  });
+
+  // Update the existing draft instead of creating duplicates.
+  if (existingDraftId) {
+    try {
+      const response = await gmail.users.drafts.update({
+        userId: senderEmail,
+        id: existingDraftId,
+        requestBody: {
+          id: existingDraftId,
+          message: {
+            raw,
+          },
+        },
+      });
+
+      const draftId = response.data.id;
+
+      if (!draftId) {
+        throw new Error("Gmail API did not return an updated draft ID");
+      }
+
+      console.info(`Organisation NOC draft updated for ${senderEmail}`);
+
+      return {
+        draftId,
+        messageId: response.data.message?.id || null,
+        mailbox: senderEmail,
+        status: "draft",
+        action: "updated",
+        updatedAt: new Date(),
+      };
+    } catch (error) {
+      if (!isDraftNotFound(error)) {
+        throw error;
+      }
+
+      // The old draft may have been sent or deleted.
+      console.warn(
+        `Existing Gmail draft ${existingDraftId} no longer exists. Creating replacement draft.`,
+      );
+    }
+  }
+
+  // Create a new draft if one does not exist.
   const response = await gmail.users.drafts.create({
     userId: senderEmail,
     requestBody: {
@@ -143,6 +224,8 @@ export const createSpocGmailDraft = async ({
     throw new Error("Gmail API did not return a draft ID");
   }
 
+  const now = new Date();
+
   console.info(`Organisation NOC draft created for ${senderEmail}`);
 
   return {
@@ -150,6 +233,8 @@ export const createSpocGmailDraft = async ({
     messageId: response.data.message?.id || null,
     mailbox: senderEmail,
     status: "draft",
-    createdAt: new Date(),
+    action: existingDraftId ? "recreated" : "created",
+    createdAt: now,
+    updatedAt: now,
   };
 };

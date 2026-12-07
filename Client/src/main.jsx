@@ -119,6 +119,10 @@ const SPOCApplicationDetails = lazy(
 const SPOCSettings = lazy(
   () => import("./Pages/Services/SPOC/Settings/SPOCSettings.jsx"),
 );
+const SPOCExperienceCertificates = lazy(
+  () =>
+    import("./Pages/Services/SPOC/ExperienceCertificates/SPOCExperienceCertificates.jsx"),
+);
 const SPOCNotification = lazy(
   () => import("./Pages/Services/SPOC/Notification/Notification.jsx"),
 );
@@ -412,6 +416,10 @@ const router = createBrowserRouter([
           {
             path: "/spoc/nocs",
             element: <SPOCNOC />,
+          },
+          {
+            path: "/spoc/experience-certificates",
+            element: <SPOCExperienceCertificates />,
           },
           {
             path: "/spoc/profile",

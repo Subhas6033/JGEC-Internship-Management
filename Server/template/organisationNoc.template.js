@@ -121,24 +121,97 @@ export const organisationNocMailTemplate = ({
   spocName,
   spocEmail,
   spocMobile,
+  version = 1,
+  mixedAcademicDetails = false,
 }) => {
   if (!Array.isArray(students) || !students.length) {
     throw new Error("At least one student is required");
   }
 
+  const nocVersion = Number(version);
+
+  if (!Number.isInteger(nocVersion) || nocVersion < 1) {
+    throw new Error("Invalid NOC version");
+  }
+
+  const isRevision = nocVersion > 1;
+
   const departmentName = getDepartmentName(department);
+
   const semesterNumber = Number(semester);
+
   const academicYear = ordinal(Math.ceil(semesterNumber / 2));
+
   const semesterText = ordinal(semesterNumber);
+
   const batchText = batch || getBatch(semesterNumber, startDate);
+
   const formattedStartDate = formatDate(startDate);
+
   const formattedEndDate = formatDate(endDate);
+
   const nocDate = formatDate(generatedAt, true);
+
   const phone = formatPhone(spocMobile);
+
   const isPlural = students.length > 1;
+
+  // Automatically detect different semesters
+  const studentSemesters = new Set(
+    students
+      .map((student) => Number(student.semester || semester))
+      .filter((value) => Number.isInteger(value) && value >= 1 && value <= 8),
+  );
+
+  const hasMixedAcademicDetails =
+    mixedAcademicDetails || studentSemesters.size > 1;
+
+  // Email subject
   const subject =
+    `${isRevision ? "Revised " : ""}` +
     `Internship NOC – ${organisationName} | ` +
-    `JGEC | ${department} | ${referenceNumber}`;
+    `JGEC | ${department} | ${referenceNumber}` +
+    `${isRevision ? ` | Revision ${nocVersion}` : ""}`;
+
+  // Academic details
+  const academicDetails = hasMixedAcademicDetails
+    ? "Students from multiple semesters"
+    : `${academicYear} Year, ${semesterText} Semester, ${batchText} Batch`;
+
+  // Preserve the original base reference number
+  const documentReference = isRevision
+    ? `${referenceNumber} (Revision ${nocVersion})`
+    : referenceNumber;
+
+  // Revision notice for HTML email
+  const revisionNoticeHtml = isRevision
+    ? `
+      <p>
+        Please find attached the revised
+        <strong>No Objection Certificate (NOC)</strong>
+        (Revision ${escapeHtml(nocVersion)}),
+        incorporating the updated list of approved
+        students for the above-mentioned internship
+        period.
+
+        This revision supersedes any previously issued
+        version of the NOC bearing reference number
+        <strong>${escapeHtml(referenceNumber)}</strong>.
+        We kindly request you to consider the attached
+        revised document for your records.
+      </p>
+    `
+    : "";
+
+  // Revision notice for plain-text email
+  const revisionNoticeText = isRevision
+    ? `
+Please find attached the revised No Objection Certificate (NOC) (Revision ${nocVersion}), incorporating the updated list of approved students for the above-mentioned internship period.
+
+This revision supersedes any previously issued version of the NOC bearing reference number ${referenceNumber}. We kindly request you to consider the attached revised document for your records.
+
+`
+    : "";
 
   // Generate student table dynamically
   const studentRows = students
@@ -147,6 +220,7 @@ export const organisationNocMailTemplate = ({
         <tr style="background-color:${
           index % 2 === 0 ? "#ffffff" : "#f7f7f7"
         };">
+
           <td style="border:1px solid #cccccc;
             padding:9px; text-align:center;">
             ${index + 1}
@@ -178,19 +252,26 @@ export const organisationNocMailTemplate = ({
               ),
             )}
           </td>
+
         </tr>
       `,
     )
     .join("");
 
+  // HTML email
   const html = `
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
+
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0">
-  <title>Internship NOC - JGEC</title>
+
+  <title>
+    ${isRevision ? "Revised Internship NOC - JGEC" : "Internship NOC - JGEC"}
+  </title>
 </head>
 
 <body style="
@@ -216,20 +297,33 @@ export const organisationNocMailTemplate = ({
     <p>
       We are pleased to inform you that the following
       ${isPlural ? "students" : "student"} of the
+
       <strong>
         Department of ${escapeHtml(departmentName)}
-        (${escapeHtml(academicYear)} Year,
-        ${escapeHtml(semesterText)} Semester,
-        ${escapeHtml(batchText)} Batch)
+        (${escapeHtml(academicDetails)})
       </strong>
+
       ${isPlural ? "have" : "has"} been selected to undertake
       an internship at
-      <strong>${escapeHtml(organisationName)}</strong>
+
+      <strong>
+        ${escapeHtml(organisationName)}
+      </strong>
+
       from
-      <strong>${escapeHtml(formattedStartDate)}</strong>
+
+      <strong>
+        ${escapeHtml(formattedStartDate)}
+      </strong>
+
       to
-      <strong>${escapeHtml(formattedEndDate)}</strong>.
+
+      <strong>
+        ${escapeHtml(formattedEndDate)}
+      </strong>.
     </p>
+
+    ${revisionNoticeHtml}
 
     <p style="font-weight:bold; margin-bottom:10px;">
       List of ${isPlural ? "students" : "student"}:
@@ -245,6 +339,7 @@ export const organisationNocMailTemplate = ({
       ">
 
       <thead>
+
         <tr style="
           background-color:#f0f0f0;
           color:#202124;
@@ -276,10 +371,13 @@ export const organisationNocMailTemplate = ({
           </th>
 
         </tr>
+
       </thead>
 
       <tbody>
+
         ${studentRows}
+
       </tbody>
 
     </table>
@@ -290,11 +388,20 @@ export const organisationNocMailTemplate = ({
       students industry-relevant, practical exposure.
 
       The official
-      <strong>No Objection Certificate (NOC)</strong>
+
+      <strong>
+        ${
+          isRevision
+            ? "Revised No Objection Certificate (NOC)"
+            : "No Objection Certificate (NOC)"
+        }
+      </strong>
+
       issued by our Training and Placement Cell is
       attached to this email for your reference and records
+
       (<strong>Ref No:</strong>
-      ${escapeHtml(referenceNumber)},
+      ${escapeHtml(documentReference)},
       dated ${escapeHtml(nocDate)}).
     </p>
 
@@ -303,7 +410,8 @@ export const organisationNocMailTemplate = ({
     <ol style="padding-left:24px; line-height:1.9;">
 
       <li>
-        Acknowledge receipt of this email and the attached NOC.
+        Acknowledge receipt of this email and the attached
+        ${isRevision ? "revised NOC" : "NOC"}.
       </li>
 
       <li>
@@ -326,6 +434,14 @@ export const organisationNocMailTemplate = ({
     <p>
       Please note that the NOC is an electronically
       generated document and should not be altered.
+
+      ${
+        isRevision
+          ? `The attached revision represents the latest
+             approved version of the NOC.`
+          : ""
+      }
+
       For any clarification or verification, you may
       contact me directly using the details below.
     </p>
@@ -349,9 +465,11 @@ export const organisationNocMailTemplate = ({
       <br>
 
       Single Point of Contact (SPOC), Internship &amp; Training
+
       <br>
 
       Training and Placement Cell
+
       <br>
 
       <strong>
@@ -361,6 +479,7 @@ export const organisationNocMailTemplate = ({
       <br>
 
       Jalpaiguri – 735102, West Bengal
+
       <br>
 
       <strong>Phone:</strong>
@@ -379,17 +498,20 @@ export const organisationNocMailTemplate = ({
       margin-top:25px;
       font-size:13px;
     ">
+
       <strong>Attachment:</strong>
       ${escapeHtml(fileName)}
+
     </p>
 
   </div>
 
 </body>
+
 </html>
   `;
 
-  // Plain-text alternative
+  // Plain-text student list
   const studentList = students
     .map(
       (student, index) =>
@@ -406,29 +528,42 @@ export const organisationNocMailTemplate = ({
     )
     .join("\n");
 
+  // Plain-text alternative
   const text = `
 Dear Sir/Madam,
 
 Greetings from the Training and Placement Cell, Jalpaiguri Government Engineering College (JGEC), Government of West Bengal.
 
-We are pleased to inform you that the following ${isPlural ? "students" : "student"} of the Department of ${departmentName} (${academicYear} Year, ${semesterText} Semester, ${batchText} Batch) ${isPlural ? "have" : "has"} been selected to undertake an internship at ${organisationName} from ${formattedStartDate} to ${formattedEndDate}.
+We are pleased to inform you that the following ${isPlural ? "students" : "student"} of the Department of ${departmentName} (${academicDetails}) ${isPlural ? "have" : "has"} been selected to undertake an internship at ${organisationName} from ${formattedStartDate} to ${formattedEndDate}.
 
-List of students:
+${revisionNoticeText}List of ${isPlural ? "students" : "student"}:
 
 Sl. No. | Name | Roll No. | Email ID | Contact No.
 
 ${studentList}
 
-This internship is an integral part of the B.Tech curriculum and is intended to give students industry-relevant, practical exposure. The official No Objection Certificate (NOC) issued by our Training and Placement Cell is attached to this email for your reference and records (Ref No: ${referenceNumber}, dated ${nocDate}).
+This internship is an integral part of the B.Tech curriculum and is intended to give students industry-relevant, practical exposure.
+
+The official ${
+    isRevision
+      ? "Revised No Objection Certificate (NOC)"
+      : "No Objection Certificate (NOC)"
+  } issued by our Training and Placement Cell is attached to this email for your reference and records (Ref No: ${documentReference}, dated ${nocDate}).
 
 We kindly request you to:
 
-1. Acknowledge receipt of this email and the attached NOC.
+1. Acknowledge receipt of this email and the attached ${
+    isRevision ? "revised NOC" : "NOC"
+  }.
 2. Confirm the reporting date, time, and location (or mode of joining) for the students.
 3. Share the name and contact details of the mentor or reporting supervisor, if available.
 4. Issue an internship completion certificate to each student at the end of the programme.
 
-Please note that the NOC is an electronically generated document and should not be altered. For any clarification or verification, you may contact me directly using the details below.
+Please note that the NOC is an electronically generated document and should not be altered.${
+    isRevision
+      ? " The attached revision represents the latest approved version of the NOC."
+      : ""
+  } For any clarification or verification, you may contact me directly using the details below.
 
 We sincerely thank you for providing this opportunity to our students and look forward to a fruitful association with your organisation.
 

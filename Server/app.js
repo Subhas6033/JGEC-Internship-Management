@@ -23,6 +23,7 @@ import { organisationRoutes } from "./routes/organisation.routes.js";
 import { studentDashboardRoutes } from "./routes/studentDashboard.routes.js";
 import { studentDocumentRoutes } from "./routes/studentDocuments.routes.js";
 import { studentNotificationRoutes } from "./routes/studentNotifications.routes.js";
+import { internshipExperienceRoutes } from "./routes/internshipExperience.routes.js";
 import { tpoDashboardRoutes } from "./routes/depttpoDashboard.routes.js";
 import { tpoApplicationRoutes } from "./routes/tpoApplication.routes.js";
 import { spocApplicationRoutes } from "./routes/spocApplication.routes.js";
@@ -36,6 +37,7 @@ import { adminAnalyticsRoutes } from "./routes/admin.analytics.routes.js";
 import { adminNocRoutes } from "./routes/admin.noc.routes.js";
 import { spocProfileRoutes } from "./routes/spocProfile.routes.js";
 import { spocDashboardRoutes } from "./routes/spocDashboard.routes.js";
+import { spocExperienceRoutes } from "./routes/spocExperience.routes.js";
 
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/application", studentApplicationRoutes);
@@ -43,11 +45,13 @@ app.use("/api/v1/organisation", organisationRoutes);
 app.use("/api/v1/dashboard", studentDashboardRoutes);
 app.use("/api/v1/student/documents", studentDocumentRoutes);
 app.use("/api/v1/student/notifications", studentNotificationRoutes);
+app.use("/api/v1/student/internship-experience", internshipExperienceRoutes);
 app.use("/api/v1/tpo/dashboard", tpoDashboardRoutes);
 app.use("/api/v1/applications", tpoApplicationRoutes);
 app.use("/api/v1/applications", spocApplicationRoutes);
 app.use("/api/v1/tpo", tpoNotificationsRoutes);
 app.use("/api/v1/update/profile", profileRoutes);
+app.use("/api/v1/spoc/experience-certificates", spocExperienceRoutes);
 app.use("/api/v1/admin", adminDashboardRoutes);
 app.use("/api/v1/admin/student-management", adminStudentManagementRoutes);
 app.use("/api/v1/admin/staff-management", adminStaffManagementRoutes);
@@ -59,7 +63,6 @@ app.use("/api/v1/admin/analytics", adminAnalyticsRoutes);
 app.use("/api/v1/admin/noc-management", adminNocRoutes);
 app.use("/api/v1/spoc/profile", spocProfileRoutes);
 app.use("/api/v1/dashboard", spocDashboardRoutes);
-
 
 //Centralize err handlers
 app.use(errorMiddleware);

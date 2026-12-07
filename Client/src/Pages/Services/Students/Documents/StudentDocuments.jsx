@@ -6,6 +6,7 @@ import DocumentSection from "./DocumentSection";
 import DocumentList from "./DocumentList";
 import DocumentPreview from "./DocumentPreview";
 import NocCard from "./NocCard";
+import InternshipExperiencePrompt from "./InternshipExperiencePrompt";
 import VerificationSummary from "./VerificationSummary";
 import UploadDocumentActions from "./UploadDocumentActions";
 import {
@@ -36,6 +37,13 @@ const StudentDocuments = () => {
   }, []);
 
   const closeToast = useCallback(() => setToast(null), []);
+  const handleExperienceSuccess = useCallback(() => {
+    showToast(
+      "success",
+      "Internship experience submitted",
+      "Your internship experience and experience letter have been saved successfully.",
+    );
+  }, [showToast]);
 
   // NOC is available only after SPOC accepts the application
   const applicationAccepted =
@@ -190,8 +198,10 @@ const StudentDocuments = () => {
             </div>
           </motion.div>
 
-          {/* Quick stats */}
+          {/* Internship Experience Notification */}
+          <InternshipExperiencePrompt onSuccess={handleExperienceSuccess} />
 
+          {/* Quick stats */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Card className="p-4">
               <div className="flex items-center gap-3">

@@ -973,8 +973,9 @@ export const generateNocPdf = async ({
               `We wish to inform you that the ${
                 isPlural ? "students" : "student"
               } ` +
-              `from the present ${yearText ? `${yearText} ` : ""}` +
-              `(${semesterText}, ${batch} Batch), Department of ${department}, ` +
+              (application.mixedAcademicDetails
+                ? `from different semesters, Department of ${department}, `
+                : `from the present ${yearText ? `${yearText} ` : ""}(${semesterText}, ${batch} Batch), Department of ${department}, `) +
               `${COLLEGE_NAME}, ${
                 isPlural ? "intend" : "intends"
               } to pursue their `,

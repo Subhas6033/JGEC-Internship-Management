@@ -6,11 +6,14 @@ import { SPOC } from "../../models/spoc.models.js";
 import { downloadNocPdf } from "../../utils/nocStorage.utils.js";
 import { createSpocGmailDraft } from "../../utils/Mail/gmailDraft.utils.js";
 import { organisationNocMailTemplate } from "../../template/organisationNoc.template.js";
+import {
+  acquireNocDispatchLock,
+  releaseNocDispatchLock,
+} from "../../utils/nocDispatchLock.utils.js";
 import { APIERR } from "../../utils/helper.utils.js";
 
 const SENT_STATUS = "noc_generated";
 
-// Prevent duplicate draft creation in this server process
 const activeDrafts = new Set();
 
 const normalizeEmail = (email) =>
@@ -30,10 +33,28 @@ const dateKey = (value) => {
     return "";
   }
 
-  return date.toISOString();
+  return date.toISOString().slice(0, 10);
 };
 
-// Retrieve the original generated PDF
+const getNocVersion = (noc) => Math.max(1, Number(noc?.groupVersion || 0));
+
+const getSentVersion = (application, noc) => {
+  const explicitVersion =
+    Number(application.nocSentVersion || 0) ||
+    Number(noc.lastDispatchedVersion || 0);
+
+  if (explicitVersion > 0) {
+    return explicitVersion;
+  }
+
+  if (application.status === SENT_STATUS && application.nocSentAt) {
+    return getNocVersion(noc);
+  }
+
+  return 0;
+};
+
+// Retrieve the approved PDF.
 const getPdfBuffer = async (noc) => {
   let buffer;
 
@@ -56,8 +77,20 @@ const getPdfBuffer = async (noc) => {
   return buffer;
 };
 
-// Find all NOCs sharing the same stored PDF
+// Group by permanent NOC group key, not the changing Drive file ID.
 const getNocGroup = async (noc) => {
+  if (noc.groupKey) {
+    return NOC.find({
+      groupKey: noc.groupKey,
+    })
+      .sort({
+        groupAnchor: -1,
+        _id: 1,
+      })
+      .lean();
+  }
+
+  // Legacy Google Drive compatibility.
   if (noc.storageProvider === "google_drive" && noc.driveFileId) {
     return NOC.find({
       storageProvider: "google_drive",
@@ -67,6 +100,7 @@ const getNocGroup = async (noc) => {
       .lean();
   }
 
+  // Legacy local storage compatibility.
   if (noc.storageProvider === "local" && noc.filePath) {
     return NOC.find({
       storageProvider: "local",
@@ -79,100 +113,102 @@ const getNocGroup = async (noc) => {
   return [noc];
 };
 
-/**
- * Create an organisation email draft after Admin
- * has successfully dispatched the student NOC email.
- */
-export const createOrganisationNocDraft = async ({ applicationId }) => {
+export const createOrganisationNocDraft = async ({
+  applicationId,
+  dispatchLock = null,
+}) => {
   if (!mongoose.Types.ObjectId.isValid(applicationId)) {
     throw new APIERR(400, "Invalid application ID");
   }
 
-  // Find existing generated NOC
-  const noc = await NOC.findOne({
+  const initialNoc = await NOC.findOne({
     application: applicationId,
   }).lean();
 
-  if (!noc) {
+  if (!initialNoc) {
     throw new APIERR(404, "NOC record not found");
   }
 
-  if (noc.status !== "generated") {
-    throw new APIERR(400, "NOC is not available for draft creation");
-  }
-
-  const groupKey = [
-    noc.storageProvider,
-    noc.driveFileId || noc.filePath || String(noc._id),
-  ].join(":");
+  const groupKey =
+    initialNoc.groupKey ||
+    [
+      initialNoc.storageProvider,
+      initialNoc.driveFileId || initialNoc.filePath || String(initialNoc._id),
+    ].join(":");
 
   if (activeDrafts.has(groupKey)) {
     return {
       status: "pending",
-      message: "Draft creation is already in progress",
+
+      message: "Draft creation or update is already in progress",
     };
   }
 
   activeDrafts.add(groupKey);
 
+  let ownLock = null;
   let groupNocIds = [];
+  let version = null;
 
   try {
-    // Load all NOCs sharing this PDF
+    if (dispatchLock) {
+      const validLock = await NOC.exists({
+        _id: dispatchLock.nocId,
+        dispatchToken: dispatchLock.token,
+        dispatchInProgress: true,
+
+        ...(initialNoc.groupKey
+          ? {
+              groupKey: initialNoc.groupKey,
+              groupAnchor: true,
+            }
+          : {
+              _id: initialNoc._id,
+              groupKey: null,
+            }),
+      });
+
+      if (!validLock) {
+        throw new APIERR(409, "Invalid NOC group dispatch lock");
+      }
+    } else {
+      ownLock = await acquireNocDispatchLock(initialNoc);
+    }
+
+    const noc = await NOC.findOne({
+      application: applicationId,
+    }).lean();
+
+    if (!noc || noc.status !== "generated") {
+      throw new APIERR(400, "NOC is not available for draft creation");
+    }
+
+    version = getNocVersion(noc);
+
     const groupNocs = await getNocGroup(noc);
 
     groupNocIds = groupNocs.map((record) => record._id);
 
-    // Prevent mismatched NOC records
-    const invalidGroup = groupNocs.some(
-      (record) =>
-        record.status !== "generated" ||
-        record.referenceNumber !== noc.referenceNumber ||
-        String(record.organisation) !== String(noc.organisation),
-    );
-
-    if (invalidGroup) {
-      throw new APIERR(409, "Shared NOC group contains invalid records");
+    if (
+      groupNocs.some(
+        (record) =>
+          record.status !== "generated" ||
+          record.referenceNumber !== noc.referenceNumber ||
+          String(record.organisation) !== String(noc.organisation) ||
+          getNocVersion(record) !== version ||
+          record.driveFileId !== noc.driveFileId ||
+          record.filePath !== noc.filePath,
+      )
+    ) {
+      throw new APIERR(409, "Shared NOC group contains inconsistent records");
     }
 
-    // Check whether draft already exists
-    const existingDraft = groupNocs.find(
-      (record) =>
-        record.organisationDraftStatus === "created" &&
-        record.organisationDraftId,
-    );
-
-    if (existingDraft) {
-      // Repair draft metadata on other group records
-      await NOC.updateMany(
-        {
-          _id: { $in: groupNocIds },
-        },
-        {
-          $set: {
-            organisationDraftId: existingDraft.organisationDraftId,
-            organisationDraftMailbox: existingDraft.organisationDraftMailbox,
-            organisationDraftStatus: "created",
-            organisationDraftCreatedAt:
-              existingDraft.organisationDraftCreatedAt,
-            organisationDraftError: null,
-          },
-        },
-      );
-
-      return {
-        status: "created",
-        alreadyExists: true,
-        draftId: existingDraft.organisationDraftId,
-        mailbox: existingDraft.organisationDraftMailbox,
-      };
-    }
-
-    // Fetch all applications covered by the NOC
     const applicationIds = groupNocs.map((record) => record.application);
 
     const applications = await StudentApplication.find({
-      _id: { $in: applicationIds },
+      _id: {
+        $in: applicationIds,
+      },
     })
       .populate("student")
       .populate("organisation")
@@ -182,33 +218,34 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
       throw new APIERR(404, "Some NOC applications could not be found");
     }
 
-    // Wait for every student in the NOC group
-    // to complete admin approval and dispatch.
-    const pendingApplications = applications.filter(
-      (application) =>
-        application.status !== SENT_STATUS || !application.nocSentAt,
+    const nocMap = new Map(
+      groupNocs.map((record) => [String(record.application), record]),
     );
+
+    // Wait until every student has received the current revision.
+    const pendingApplications = applications.filter((application) => {
+      const record = nocMap.get(String(application._id));
+
+      return (
+        !record ||
+        application.status !== SENT_STATUS ||
+        !application.nocSentAt ||
+        getSentVersion(application, record) !== version
+      );
+    });
 
     if (pendingApplications.length) {
       return {
         status: "pending",
-        message:
-          "Waiting for Admin approval of all students covered by this NOC",
+
+        version,
+
         pendingCount: pendingApplications.length,
+
+        message:
+          "Waiting for Admin approval and dispatch of the latest NOC version to all students",
       };
     }
-
-    const primary = applications[0];
-    const organisation = primary.organisation;
-
-    if (!organisation) {
-      throw new APIERR(404, "Organisation record not found");
-    }
-
-    // Validate application and NOC relationships
-    const nocMap = new Map(
-      groupNocs.map((record) => [String(record.application), record]),
-    );
 
     for (const application of applications) {
       const matchingNoc = nocMap.get(String(application._id));
@@ -226,31 +263,82 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
       }
     }
 
-    // The supplied template contains one common
-    // department, semester and internship period.
-    // Do not combine students with different details.
+    // Use the original group anchor as the primary application.
+    const anchor =
+      groupNocs.find((record) => record.groupAnchor) || groupNocs[0];
+
+    const primary =
+      applications.find(
+        (application) => String(application._id) === String(anchor.application),
+      ) || applications[0];
+
+    const organisation = primary.organisation;
+
+    if (!organisation) {
+      throw new APIERR(404, "Organisation record not found");
+    }
+
+    // Preserve department and internship date consistency.
     const inconsistentApplications = applications.some(
       (application) =>
-        String(application.student?.department || "").toUpperCase() !==
-          String(primary.student?.department || "").toUpperCase() ||
-        Number(application.semester) !== Number(primary.semester) ||
+        String(application.student?.department || "")
+          .trim()
+          .toUpperCase() !==
+          String(primary.student?.department || "")
+            .trim()
+            .toUpperCase() ||
         dateKey(application.tentativeStartDate) !==
           dateKey(primary.tentativeStartDate) ||
         dateKey(application.tentativeEndDate) !==
-          dateKey(primary.tentativeEndDate) ||
-        String(idOf(application.spocReviewedBy)) !==
-          String(idOf(primary.spocReviewedBy)),
+          dateKey(primary.tentativeEndDate),
     );
 
     if (inconsistentApplications) {
+      throw new APIERR(409, "NOC group contains different internship details");
+    }
+
+    // Reuse the existing draft even if its version is older.
+    const existingDrafts = groupNocs.filter(
+      (record) => record.organisationDraftId,
+    );
+
+    const distinctDrafts = new Set(
+      existingDrafts.map(
+        (record) =>
+          `${record.organisationDraftMailbox}:${record.organisationDraftId}`,
+      ),
+    );
+
+    if (distinctDrafts.size > 1) {
       throw new APIERR(
         409,
-        "NOC group contains different internship details or SPOC reviewers. Review the group before creating the organisation draft.",
+        "Multiple existing drafts found for this NOC group",
       );
     }
 
-    // Resolve the concerned SPOC
+    const existingDraft = existingDrafts[0] || null;
+
+    if (
+      existingDraft &&
+      existingDraft.organisationDraftStatus === "created" &&
+      Number(existingDraft.organisationDraftVersion || 0) === version
+    ) {
+      return {
+        status: "created",
+
+        alreadyExists: true,
+
+        draftId: existingDraft.organisationDraftId,
+
+        mailbox: existingDraft.organisationDraftMailbox,
+
+        version,
+      };
+    }
+
+    // Resolve the original concerned SPOC.
     const spocId = idOf(primary.spocReviewedBy);
+
     const spoc = spocId ? await SPOC.findById(spocId).lean() : null;
 
     if (!spoc) {
@@ -261,6 +349,16 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
 
     if (!spocEmail) {
       throw new APIERR(400, "SPOC email not found");
+    }
+
+    if (
+      existingDraft?.organisationDraftMailbox &&
+      normalizeEmail(existingDraft.organisationDraftMailbox) !== spocEmail
+    ) {
+      throw new APIERR(
+        409,
+        "Existing organisation draft belongs to another SPOC mailbox",
+      );
     }
 
     const spocName = firstValue(spoc.fullName, spoc.name);
@@ -276,7 +374,6 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
       spoc.contactNumber,
     );
 
-    // Resolve organisation's official email
     const organisationEmail = normalizeEmail(
       firstValue(
         organisation.organisationEmail,
@@ -295,34 +392,48 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
       throw new APIERR(400, "Organisation name not found");
     }
 
-    // Collect student details for the email table
     const students = applications
       .map((application) => ({
         fullName: firstValue(
           application.student?.fullName,
           application.student?.name,
         ),
+
         rollNumber: application.student?.rollNumber,
+
         email: firstValue(
           application.student?.email,
           application.student?.emailId,
         ),
+
         mobileNumber: firstValue(
           application.student?.mobileNumber,
           application.student?.mobile,
           application.student?.phone,
           application.student?.contactNumber,
         ),
+
+        semester: Number(application.semester || application.student?.semester),
       }))
       .sort((a, b) =>
         String(a.rollNumber || "").localeCompare(String(b.rollNumber || "")),
       );
 
-    const semester = Number(primary.semester || primary.student?.semester);
-
-    if (!Number.isInteger(semester) || semester < 1 || semester > 8) {
+    if (
+      students.some(
+        (student) =>
+          !Number.isInteger(student.semester) ||
+          student.semester < 1 ||
+          student.semester > 8,
+      )
+    ) {
       throw new APIERR(400, "Invalid student semester");
     }
+
+    const semester = Number(primary.semester || primary.student?.semester);
+
+    const mixedAcademicDetails =
+      new Set(students.map((student) => student.semester)).size > 1;
 
     if (
       !dateKey(primary.tentativeStartDate) ||
@@ -331,13 +442,16 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
       throw new APIERR(400, "Internship dates are required");
     }
 
-    // Download the exact approved NOC
+    // Retrieve the exact latest approved PDF.
     const pdfBuffer = await getPdfBuffer(noc);
+
     const fileName =
       noc.fileName ||
-      `NOC_${noc.referenceNumber.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+      `NOC_${noc.referenceNumber.replace(
+        /[^a-zA-Z0-9_-]/g,
+        "_",
+      )}_V${version}.pdf`;
 
-    // Generate dynamic email subject and body
     const template = organisationNocMailTemplate({
       organisationName,
       department: noc.department || primary.student.department,
@@ -351,67 +465,84 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
       spocName,
       spocEmail,
       spocMobile,
+      version,
+      mixedAcademicDetails,
     });
 
-    // SAVE AS DRAFT ONLY
+    // Create or update the organisation draft.
     const draft = await createSpocGmailDraft({
       spocEmail,
       spocName,
-
-      // If missing, leave To field blank.
-      // SPOC can fill it before sending.
       to: organisationEmail || undefined,
       subject: template.subject,
       html: template.html,
       text: template.text,
       fileName,
       pdfBuffer,
+      existingDraftId: existingDraft?.organisationDraftId || null,
+      existingDraftMailbox: existingDraft?.organisationDraftMailbox || null,
     });
 
-    // Save the draft ID on every NOC in the group
+    const createdAt =
+      draft.action === "updated"
+        ? existingDraft?.organisationDraftCreatedAt || new Date()
+        : draft.createdAt || new Date();
+
     await NOC.updateMany(
       {
-        _id: { $in: groupNocIds },
+        _id: {
+          $in: groupNocIds,
+        },
       },
       {
         $set: {
           organisationDraftId: draft.draftId,
           organisationDraftMailbox: draft.mailbox,
           organisationDraftStatus: "created",
-          organisationDraftCreatedAt: draft.createdAt,
+          organisationDraftCreatedAt: createdAt,
+          organisationDraftUpdatedAt: draft.updatedAt || new Date(),
+          organisationDraftVersion: version,
           organisationDraftError: null,
         },
       },
     );
 
+    console.info(
+      `Organisation NOC draft ${draft.action}: ${noc.referenceNumber} V${version}`,
+    );
+
     return {
       status: "created",
+      action: draft.action,
       draftId: draft.draftId,
       mailbox: draft.mailbox,
       referenceNumber: noc.referenceNumber,
+      version,
       studentCount: students.length,
       recipientConfigured: Boolean(organisationEmail),
-      message: "Organisation NOC email saved in SPOC Gmail Drafts",
+      message:
+        draft.action === "updated"
+          ? "Existing organisation Gmail draft updated with the latest NOC"
+          : "Organisation NOC email saved in SPOC Gmail Drafts",
     };
   } catch (error) {
     console.error(
-      `Organisation draft creation failed for NOC ${noc.referenceNumber}:`,
+      `Organisation NOC draft operation failed for ${initialNoc.referenceNumber}:`,
       error.message,
     );
 
-    // Do not overwrite an already-created draft
     if (groupNocIds.length) {
       try {
         await NOC.updateMany(
           {
-            _id: { $in: groupNocIds },
-            organisationDraftStatus: {
-              $ne: "created",
+            _id: {
+              $in: groupNocIds,
             },
           },
           {
             $set: {
               organisationDraftStatus: "failed",
+
               organisationDraftError: String(error.message).slice(0, 500),
             },
           },
@@ -423,6 +554,10 @@ export const createOrganisationNocDraft = async ({ applicationId }) => {
 
     throw error;
   } finally {
+    if (ownLock) {
+      await releaseNocDispatchLock(ownLock);
+    }
+
     activeDrafts.delete(groupKey);
   }
 };
