@@ -2,6 +2,8 @@ import { google } from "googleapis";
 import { Readable } from "node:stream";
 import { deleteNocPdf } from "./nocStorage.utils.js";
 
+const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
+
 const getRequiredEnv = (name) => {
   const value = process.env[name]?.trim();
 
@@ -32,8 +34,54 @@ const getDrive = () => {
 const getRootFolderId = () =>
   getRequiredEnv("GOOGLE_EXPERIENCE_ROOT_FOLDER_ID");
 
+const sanitizeFolderName = (value) => {
+  const name = String(value ?? "")
+    .trim()
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_");
+  if (!name || name === "." || name === "..") {
+    throw new Error("A valid experience folder name is required");
+  }
+  return name;
+};
+
+const escapeDriveQuery = (value) =>
+  String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+const getOrCreateFolder = async (drive, name, parentId) => {
+  const safeName = sanitizeFolderName(name);
+  const response = await drive.files.list({
+    q: [
+      `name = '${escapeDriveQuery(safeName)}'`,
+      `mimeType = '${FOLDER_MIME_TYPE}'`,
+      "trashed = false",
+      `'${escapeDriveQuery(parentId)}' in parents`,
+    ].join(" and "),
+    pageSize: 100,
+    spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+    fields: "files(id,name)",
+  });
+  const existing = response.data.files?.[0];
+  if (existing?.id) return existing.id;
+
+  const created = await drive.files.create({
+    requestBody: {
+      name: safeName,
+      mimeType: FOLDER_MIME_TYPE,
+      parents: [parentId],
+    },
+    supportsAllDrives: true,
+    fields: "id",
+  });
+  if (!created.data.id) throw new Error("Could not create experience folder");
+  return created.data.id;
+};
+
 export const uploadExperienceFile = async ({
   applicationId,
+  department,
+  studentName,
   buffer,
   mimeType,
   suffix,
@@ -44,13 +92,25 @@ export const uploadExperienceFile = async ({
 
   const drive = getDrive();
 
+  const rootFolderId = getRootFolderId();
+  const departmentFolderId = await getOrCreateFolder(
+    drive,
+    department,
+    rootFolderId,
+  );
+  const studentFolderId = await getOrCreateFolder(
+    drive,
+    studentName,
+    departmentFolderId,
+  );
+
   const fileName = `${applicationId}-${suffix}`;
 
   const response = await drive.files.create({
     requestBody: {
       name: fileName,
       mimeType,
-      parents: [getRootFolderId()],
+      parents: [studentFolderId],
       appProperties: {
         applicationId: String(applicationId),
         module: "internship-experience",

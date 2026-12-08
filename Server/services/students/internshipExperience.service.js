@@ -12,24 +12,6 @@ const ELIGIBLE_STATUS = "noc_generated";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-// Get today's date in IST
-const getTodayIST = () => {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const dateParts = Object.fromEntries(
-    parts.map(({ type, value }) => [type, value]),
-  );
-
-  return new Date(
-    `${dateParts.year}-${dateParts.month}-${dateParts.day}T00:00:00+05:30`,
-  );
-};
-
 // Find eligible completed internships
 const getEligibilityFilter = (studentId) => ({
   student: studentId,
@@ -37,7 +19,9 @@ const getEligibilityFilter = (studentId) => ({
   status: ELIGIBLE_STATUS,
 
   tentativeEndDate: {
-    $lt: getTodayIST(),
+    // Compare against the current instant: stored date values may have a
+    // non-midnight time component and should become eligible once passed.
+    $lt: new Date(),
   },
 });
 
@@ -100,10 +84,16 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
   const application = await StudentApplication.findOne({
     _id: applicationId,
     student: studentId,
-  }).lean();
+  })
+    .populate("student", "fullName department")
+    .lean();
 
   if (!application) {
     throw new APIERR(404, "Application not found");
+  }
+
+  if (req.body?.guidelineAcknowledged !== "true") {
+    throw new APIERR(400, "Please open and review the certificate guidelines");
   }
 
   // Verify application eligibility
@@ -117,7 +107,7 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
   // Verify internship completion date
   if (
     !application.tentativeEndDate ||
-    application.tentativeEndDate >= getTodayIST()
+    application.tentativeEndDate >= new Date()
   ) {
     throw new APIERR(400, "Your internship has not ended yet");
   }
@@ -149,24 +139,37 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
     throw new APIERR(400, "Rating must be between 1 and 5");
   }
 
-  const file = req.file;
+  const file = req.files?.experienceLetter?.[0];
+  const interviewCertificate = req.files?.interviewCertificate?.[0];
 
   // Validate uploaded certificate
   if (!file) {
     throw new APIERR(400, "Experience letter is required");
   }
 
-  if (
-    file.mimetype !== "application/pdf" ||
-    !Buffer.isBuffer(file.buffer) ||
-    !file.buffer.length ||
-    file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-"
-  ) {
-    throw new APIERR(400, "Please upload a valid PDF experience letter");
+  if (!interviewCertificate) {
+    throw new APIERR(400, "Interview experience certificate is required");
   }
 
-  if (file.size > MAX_FILE_SIZE || file.buffer.length > MAX_FILE_SIZE) {
-    throw new APIERR(413, "Experience letter must not exceed 5 MB");
+  for (const [label, uploadedFile] of [
+    ["experience letter", file],
+    ["interview experience certificate", interviewCertificate],
+  ]) {
+    if (
+      uploadedFile.mimetype !== "application/pdf" ||
+      !Buffer.isBuffer(uploadedFile.buffer) ||
+      !uploadedFile.buffer.length ||
+      uploadedFile.buffer.subarray(0, 5).toString("ascii") !== "%PDF-"
+    ) {
+      throw new APIERR(400, `Please upload a valid PDF ${label}`);
+    }
+
+    if (
+      uploadedFile.size > MAX_FILE_SIZE ||
+      uploadedFile.buffer.length > MAX_FILE_SIZE
+    ) {
+      throw new APIERR(413, `${label} must not exceed 5 MB`);
+    }
   }
 
   let record;
@@ -193,11 +196,20 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
   }
 
   const uploadedFileIds = [];
+  const driveFolderDetails = {
+    department: application.student?.department,
+    studentName: application.student?.fullName,
+  };
+  if (!driveFolderDetails.department || !driveFolderDetails.studentName) {
+    await InternshipExperience.deleteOne({ _id: record._id, status: "uploading" });
+    throw new APIERR(400, "Student department and name are required for file storage");
+  }
 
   try {
     // Upload the original experience certificate
     const experienceLetter = await uploadExperienceFile({
       applicationId,
+      ...driveFolderDetails,
       buffer: file.buffer,
       mimeType: "application/pdf",
       suffix: "experience-letter.pdf",
@@ -224,6 +236,32 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
       mimeType: "application/pdf",
     };
 
+    await record.save();
+
+    const interviewCertificateFile = await uploadExperienceFile({
+      applicationId,
+      ...driveFolderDetails,
+      buffer: interviewCertificate.buffer,
+      mimeType: "application/pdf",
+      suffix: "interview-experience-certificate.pdf",
+    });
+
+    if (!interviewCertificateFile?.driveFileId) {
+      throw new Error(
+        "Interview experience certificate upload did not return a Google Drive file ID",
+      );
+    }
+
+    uploadedFileIds.push(interviewCertificateFile.driveFileId);
+    record.interviewCertificate = {
+      driveFileId: interviewCertificateFile.driveFileId,
+      fileName:
+        interviewCertificateFile.fileName ||
+        interviewCertificate.originalname ||
+        "interview-experience-certificate.pdf",
+      fileSize: interviewCertificateFile.fileSize ?? interviewCertificate.buffer.length,
+      mimeType: "application/pdf",
+    };
     await record.save();
 
     console.info(
@@ -261,6 +299,13 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
         mimeType: "application/pdf",
       },
 
+      interviewCertificate: {
+        driveFileId: interviewCertificateFile.driveFileId,
+        fileName: record.interviewCertificate.fileName,
+        fileSize: record.interviewCertificate.fileSize,
+        mimeType: "application/pdf",
+      },
+
       submittedAt: submittedAt.toISOString(),
     };
 
@@ -273,6 +318,7 @@ export const submitInternshipExperience = asyncHandler(async (req, res) => {
     // Upload the experience report to Google Drive
     const reportFile = await uploadExperienceFile({
       applicationId,
+      ...driveFolderDetails,
 
       buffer: reportBuffer,
 

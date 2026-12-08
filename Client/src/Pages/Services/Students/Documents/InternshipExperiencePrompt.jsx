@@ -111,8 +111,8 @@ const StudentExperiencePrompt = ({ studentId, onSuccess }) => {
                   {applications.length === 1
                     ? "Your scheduled internship period has ended."
                     : `You have ${applications.length} internships whose scheduled periods have ended.`}{" "}
-                  Please share your internship experience and upload your
-                  experience letter to complete your institutional records.
+                  Please share your internship experience and upload both
+                  required certificates to complete your institutional records.
                 </p>
               </div>
             </div>

@@ -11,6 +11,7 @@ export const submitInternshipExperience = ({
   skills,
   rating,
   file,
+  interviewCertificate,
 }) => {
   const formData = new FormData();
 
@@ -21,6 +22,8 @@ export const submitInternshipExperience = ({
   formData.append("rating", String(rating));
 
   formData.append("experienceLetter", file);
+  formData.append("interviewCertificate", interviewCertificate);
+  formData.append("guidelineAcknowledged", "true");
 
   return apiClient.post(`${BASE_URL}/${applicationId}`, formData, {
     timeout: 120000,

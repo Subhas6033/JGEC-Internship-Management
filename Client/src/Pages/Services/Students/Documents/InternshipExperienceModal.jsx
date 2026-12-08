@@ -10,6 +10,8 @@ import {
   GraduationCap,
   AlertCircle,
   ChevronDown,
+  ExternalLink,
+  BookOpenCheck,
 } from "lucide-react";
 import { Modal, Button } from "../../../../Components/index";
 import { useSubmitExperience } from "../../../../Services/Queries/internshipExperience.quires";
@@ -80,6 +82,12 @@ const InternshipExperienceModal = ({
 }) => {
   const [file, setFile] = useState(null);
   const [fileError, setFileError] = useState("");
+  const [interviewCertificate, setInterviewCertificate] = useState(null);
+  const [interviewCertificateError, setInterviewCertificateError] =
+    useState("");
+  const [guidelineOpened, setGuidelineOpened] = useState(false);
+  const [guidelineReviewed, setGuidelineReviewed] = useState(false);
+  const guidelineUrl = `${import.meta.env.BASE_URL}guidelines/Industrial Internship Report Format.pdf`;
   const {
     register,
     handleSubmit,
@@ -122,6 +130,28 @@ const InternshipExperienceModal = ({
     setFile(selectedFile);
   };
 
+  const handleInterviewCertificateChange = (event) => {
+    const selectedFile = event.target.files?.[0];
+    setInterviewCertificateError("");
+    if (!selectedFile) {
+      setInterviewCertificate(null);
+      return;
+    }
+    if (selectedFile.type !== "application/pdf") {
+      setInterviewCertificate(null);
+      setInterviewCertificateError("Please select a PDF file.");
+      event.target.value = "";
+      return;
+    }
+    if (selectedFile.size > MAX_FILE_SIZE) {
+      setInterviewCertificate(null);
+      setInterviewCertificateError("File size must not exceed 5 MB.");
+      event.target.value = "";
+      return;
+    }
+    setInterviewCertificate(selectedFile);
+  };
+
   const onSubmit = handleSubmit(async (values) => {
     if (isSubmitting) {
       return;
@@ -132,6 +162,20 @@ const InternshipExperienceModal = ({
       return;
     }
 
+    if (!interviewCertificate) {
+      setInterviewCertificateError(
+        "Please upload your interview experience certificate.",
+      );
+      return;
+    }
+
+    if (!guidelineOpened || !guidelineReviewed) {
+      setInterviewCertificateError(
+        "Open and review the certificate guidelines before submitting.",
+      );
+      return;
+    }
+
     try {
       await mutation.mutateAsync({
         applicationId: application._id,
@@ -139,6 +183,7 @@ const InternshipExperienceModal = ({
         skills: values.skills.trim(),
         rating: Number(values.rating),
         file,
+        interviewCertificate,
       });
 
       onSuccess?.();
@@ -442,6 +487,115 @@ const InternshipExperienceModal = ({
             )}
           </div>
 
+          {/* Interview Experience Certificate */}
+          <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-4">
+            <div>
+              <label
+                htmlFor="interview-experience-certificate"
+                className={labelClassName}
+              >
+                Interview Experience Certificate
+                <span className="ml-1 text-red-500">*</span>
+              </label>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Upload the certificate following the required format in the
+                guideline.
+              </p>
+            </div>
+
+            <a
+              href={guidelineUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                setGuidelineOpened(true);
+                setGuidelineReviewed(false);
+              }}
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-primary/30 bg-white px-3 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/10"
+            >
+              <BookOpenCheck size={17} />
+              Open certificate guideline PDF
+              <ExternalLink size={14} />
+            </a>
+
+            {guidelineOpened && (
+              <label className="flex items-start gap-2 text-xs leading-5 text-foreground">
+                <input
+                  type="checkbox"
+                  checked={guidelineReviewed}
+                  disabled={isSubmitting}
+                  onChange={(event) =>
+                    setGuidelineReviewed(event.target.checked)
+                  }
+                  className="mt-1 accent-emerald-700"
+                />
+                I have opened and reviewed the guideline and prepared the
+                certificate accordingly.
+              </label>
+            )}
+
+            <label
+              htmlFor="interview-experience-certificate"
+              className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 transition-colors ${
+                interviewCertificateError
+                  ? "border-red-300 bg-red-50/40"
+                  : "border-border bg-white hover:border-primary/60 hover:bg-primary/5"
+              } ${isSubmitting ? "cursor-not-allowed opacity-60" : ""}`}
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <FileUp size={20} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-foreground">
+                  Upload interview experience certificate
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  PDF format only · Maximum 5 MB
+                </p>
+              </div>
+              <span className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white">
+                Browse
+              </span>
+              <input
+                id="interview-experience-certificate"
+                type="file"
+                accept="application/pdf,.pdf"
+                disabled={isSubmitting}
+                onChange={handleInterviewCertificateChange}
+                className="sr-only"
+              />
+            </label>
+
+            {interviewCertificate && (
+              <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                <FileText size={20} className="shrink-0 text-emerald-700" />
+                <p className="min-w-0 flex-1 truncate text-sm font-medium text-emerald-900">
+                  {interviewCertificate.name}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={isSubmitting}
+                  className={removeButtonClassName}
+                  onClick={() => {
+                    setInterviewCertificate(null);
+                    const input = document.getElementById(
+                      "interview-experience-certificate",
+                    );
+                    if (input) input.value = "";
+                  }}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+            {interviewCertificateError && (
+              <p role="alert" className={errorTextClassName}>
+                {interviewCertificateError}
+              </p>
+            )}
+          </div>
+
           {/* Submission Error */}
           {mutation.isError && (
             <div
@@ -465,9 +619,9 @@ const InternshipExperienceModal = ({
             />
 
             <p className="text-xs leading-5 text-muted-foreground">
-              Your internship experience and experience letter will be securely
-              stored in the institutional records and associated with this
-              internship application.
+              Your internship experience and both certificates will be stored in
+              the institutional records and associated with this internship
+              application.
             </p>
           </div>
         </div>

@@ -16,9 +16,9 @@ const upload = multer({
 
   limits: {
     fileSize: MAX_FILE_SIZE,
-    files: 1,
-    fields: 3,
-    parts: 5,
+    files: 2,
+    fields: 4,
+    parts: 6,
     fieldSize: 16000,
   },
 
@@ -29,9 +29,12 @@ const upload = multer({
 
     callback(null, true);
   },
-}).single("experienceLetter");
+}).fields([
+  { name: "experienceLetter", maxCount: 1 },
+  { name: "interviewCertificate", maxCount: 1 },
+]);
 
-const uploadExperienceLetter = (req, res, next) => {
+const uploadExperienceFiles = (req, res, next) => {
   upload(req, res, (error) => {
     if (!error) {
       return next();
@@ -43,7 +46,7 @@ const uploadExperienceLetter = (req, res, next) => {
 
     const message = isFileSizeError
       ? "Experience letter must not exceed 5 MB"
-      : "Invalid experience letter upload";
+      : "Invalid experience certificate upload";
 
     return res
       .status(statusCode)
@@ -54,6 +57,6 @@ const uploadExperienceLetter = (req, res, next) => {
 internshipExperienceRoutes
   .use(authenticateUser, requireRole("student"))
   .get("/pending", getPendingExperiences)
-  .post("/:applicationId", uploadExperienceLetter, submitInternshipExperience);
+  .post("/:applicationId", uploadExperienceFiles, submitInternshipExperience);
 
 export { internshipExperienceRoutes };
