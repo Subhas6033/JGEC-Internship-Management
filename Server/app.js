@@ -1,9 +1,13 @@
+import path from "path";
+import { fileURLToPath } from "url";
 import express, { json, urlencoded } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const app = express();
 const CORS_ORIGIN = process.env.CORS_ORIGIN;
 if (!CORS_ORIGIN) throw new Error(`Please provide the CORS Value....`);
@@ -13,6 +17,8 @@ app.use(cors({ origin: CORS_ORIGIN, credentials: true }));
 app.use(json({ limit: "100kb" }));
 app.use(urlencoded({ limit: "100kb", extended: true }));
 app.use(cookieParser());
+// Server static assests from the server
+app.use("/public", express.static(path.join(__dirname, "public")));
 app.disable("x-powered-by");
 app.use(helmet());
 

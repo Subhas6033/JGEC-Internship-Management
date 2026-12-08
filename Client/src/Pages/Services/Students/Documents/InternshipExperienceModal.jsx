@@ -342,7 +342,7 @@ const InternshipExperienceModal = ({
           {/* Experience Letter */}
           <div className="space-y-1.5">
             <label htmlFor="experience-letter" className={labelClassName}>
-              Experience Letter
+              Internship Certificate
               <span className="ml-1 text-red-500">*</span>
             </label>
 
@@ -372,7 +372,7 @@ const InternshipExperienceModal = ({
 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold leading-5 text-foreground">
-                  Upload experience letter
+                  Upload internship certificate
                 </p>
 
                 <p className="text-xs text-muted-foreground">

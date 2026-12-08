@@ -106,6 +106,14 @@ const getBatch = (semester, referenceDate) => {
   return `${admissionYear}–${admissionYear + 4}`;
 };
 
+const getStudentPhone = (student) =>
+  formatPhone(
+    student.mobileNumber ||
+      student.mobile ||
+      student.phone ||
+      student.contactNumber,
+  );
+
 // Main organisation email template
 export const organisationNocMailTemplate = ({
   organisationName,
@@ -123,6 +131,7 @@ export const organisationNocMailTemplate = ({
   spocMobile,
   version = 1,
   mixedAcademicDetails = false,
+  logoUrl, // optional per-call override
 }) => {
   if (!Array.isArray(students) || !students.length) {
     throw new Error("At least one student is required");
@@ -134,26 +143,15 @@ export const organisationNocMailTemplate = ({
     throw new Error("Invalid NOC version");
   }
 
-  const isRevision = nocVersion > 1;
-
   const departmentName = getDepartmentName(department);
-
   const semesterNumber = Number(semester);
-
   const academicYear = ordinal(Math.ceil(semesterNumber / 2));
-
   const semesterText = ordinal(semesterNumber);
-
   const batchText = batch || getBatch(semesterNumber, startDate);
-
   const formattedStartDate = formatDate(startDate);
-
   const formattedEndDate = formatDate(endDate);
-
   const nocDate = formatDate(generatedAt, true);
-
   const phone = formatPhone(spocMobile);
-
   const isPlural = students.length > 1;
 
   // Automatically detect different semesters
@@ -168,50 +166,44 @@ export const organisationNocMailTemplate = ({
 
   // Email subject
   const subject =
-    `${isRevision ? "Revised " : ""}` +
     `Internship NOC – ${organisationName} | ` +
-    `JGEC | ${department} | ${referenceNumber}` +
-    `${isRevision ? ` | Revision ${nocVersion}` : ""}`;
+    `JGEC | ${department} | ${referenceNumber}`;
 
   // Academic details
   const academicDetails = hasMixedAcademicDetails
     ? "Students from multiple semesters"
     : `${academicYear} Year, ${semesterText} Semester, ${batchText} Batch`;
 
-  // Preserve the original base reference number
-  const documentReference = isRevision
-    ? `${referenceNumber} (Revision ${nocVersion})`
-    : referenceNumber;
+  const documentReference = referenceNumber;
 
-  // Revision notice for HTML email
-  const revisionNoticeHtml = isRevision
-    ? `
-      <p>
-        Please find attached the revised
-        <strong>No Objection Certificate (NOC)</strong>
-        (Revision ${escapeHtml(nocVersion)}),
-        incorporating the updated list of approved
-        students for the above-mentioned internship
-        period.
+  // Logo background: served from Server/public via express.static
+  const isProd = process.env.NODE_ENV === "production";
 
-        This revision supersedes any previously issued
-        version of the NOC bearing reference number
-        <strong>${escapeHtml(referenceNumber)}</strong>.
-        We kindly request you to consider the attached
-        revised document for your records.
-      </p>
-    `
+  const publicBaseUrl = (
+    isProd
+      ? process.env.PROD_SERVER_PUBLIC_URL
+      : process.env.DEV_SERVER_PUBLIC_URL
+  )?.trim();
+
+  const defaultLogoUrl = publicBaseUrl
+    ? `${publicBaseUrl.replace(/\/+$/, "")}/public/jgecLogoFaded.png?v=2`
     : "";
 
-  // Revision notice for plain-text email
-  const revisionNoticeText = isRevision
-    ? `
-Please find attached the revised No Objection Certificate (NOC) (Revision ${nocVersion}), incorporating the updated list of approved students for the above-mentioned internship period.
+  const safeLogoUrl = String(logoUrl || defaultLogoUrl).trim();
+  const hasLogo = /^https?:\/\//i.test(safeLogoUrl);
 
-This revision supersedes any previously issued version of the NOC bearing reference number ${referenceNumber}. We kindly request you to consider the attached revised document for your records.
-
-`
+  const logoBackgroundAttr = hasLogo
+    ? `background="${escapeHtml(safeLogoUrl)}"`
     : "";
+
+  const logoBackgroundStyle = hasLogo
+    ? `background-image:url('${escapeHtml(safeLogoUrl)}');
+       background-repeat:no-repeat;
+       background-position:center center;
+       background-size:420px auto;`
+    : "";
+
+console.log("Logo URL:", safeLogoUrl, "| hasLogo:", hasLogo);
 
   // Generate student table dynamically
   const studentRows = students
@@ -243,14 +235,7 @@ This revision supersedes any previously issued version of the NOC bearing refere
 
           <td style="border:1px solid #cccccc;
             padding:9px;">
-            ${escapeHtml(
-              formatPhone(
-                student.mobileNumber ||
-                  student.mobile ||
-                  student.phone ||
-                  student.contactNumber,
-              ),
-            )}
+            ${escapeHtml(getStudentPhone(student))}
           </td>
 
         </tr>
@@ -270,13 +255,13 @@ This revision supersedes any previously issued version of the NOC bearing refere
     content="width=device-width, initial-scale=1.0">
 
   <title>
-    ${isRevision ? "Revised Internship NOC - JGEC" : "Internship NOC - JGEC"}
+    Internship NOC - JGEC
   </title>
 </head>
 
 <body style="
   margin:0;
-  padding:20px;
+  padding:0;
   background-color:#ffffff;
   color:#202124;
   font-family:Arial,Helvetica,sans-serif;
@@ -284,227 +269,227 @@ This revision supersedes any previously issued version of the NOC bearing refere
   line-height:1.8;
 ">
 
-  <div style="max-width:850px; margin:0 auto;">
+  <!-- Logo background wrapper -->
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+    border="0" bgcolor="#ffffff" ${logoBackgroundAttr}
+    style="background-color:#ffffff; ${logoBackgroundStyle}">
 
-    <p>Dear Sir/Madam,</p>
+    <tr>
+      <td align="center" style="padding:20px;">
 
-    <p>
-      Greetings from the Training and Placement Cell,
-      Jalpaiguri Government Engineering College (JGEC),
-      Government of West Bengal.
-    </p>
+        <div style="max-width:850px; margin:0 auto; text-align:left;">
 
-    <p>
-      We are pleased to inform you that the following
-      ${isPlural ? "students" : "student"} of the
+          <p>Dear Sir/Madam,</p>
 
-      <strong>
-        Department of ${escapeHtml(departmentName)}
-        (${escapeHtml(academicDetails)})
-      </strong>
+          <p>
+            Greetings from the Training and Placement Cell,
+            Jalpaiguri Government Engineering College (JGEC),
+            Government of West Bengal.
+          </p>
 
-      ${isPlural ? "have" : "has"} been selected to undertake
-      an internship at
+          <p>
+            We are pleased to inform you that the following
+            ${isPlural ? "students" : "student"} of the
 
-      <strong>
-        ${escapeHtml(organisationName)}
-      </strong>
+            <strong>
+              Department of ${escapeHtml(departmentName)}
+              (${escapeHtml(academicDetails)})
+            </strong>
 
-      from
+            ${isPlural ? "have" : "has"} been selected to undertake
+            an internship at
 
-      <strong>
-        ${escapeHtml(formattedStartDate)}
-      </strong>
+            <strong>
+              ${escapeHtml(organisationName)}
+            </strong>
 
-      to
+            from
 
-      <strong>
-        ${escapeHtml(formattedEndDate)}
-      </strong>.
-    </p>
+            <strong>
+              ${escapeHtml(formattedStartDate)}
+            </strong>
 
-    ${revisionNoticeHtml}
+            to
 
-    <p style="font-weight:bold; margin-bottom:10px;">
-      List of ${isPlural ? "students" : "student"}:
-    </p>
+            <strong>
+              ${escapeHtml(formattedEndDate)}
+            </strong>.
 
-    <table cellpadding="0" cellspacing="0"
-      width="100%"
-      style="
-        border-collapse:collapse;
-        font-family:Arial,Helvetica,sans-serif;
-        font-size:12px;
-        margin-bottom:22px;
-      ">
+            This internship is an integral part of the
+            B.Tech curriculum and is intended to give
+            students industry-relevant, practical exposure.
+          </p>
 
-      <thead>
+          <p>
+            The official
 
-        <tr style="
-          background-color:#f0f0f0;
-          color:#202124;
-        ">
+            <strong>
+              No Objection Certificate (NOC)
+            </strong>
 
-          <th style="border:1px solid #cccccc;
-            padding:9px; text-align:center;">
-            Sl. No.
-          </th>
+            issued by our Training and Placement Cell is
+            attached to this email for your reference and records
 
-          <th style="border:1px solid #cccccc;
-            padding:9px; text-align:left;">
-            Name
-          </th>
+            (<strong>Ref No:</strong>
+            ${escapeHtml(documentReference)},
+            dated ${escapeHtml(nocDate)}).
+          </p>
 
-          <th style="border:1px solid #cccccc;
-            padding:9px; text-align:left;">
-            Roll No.
-          </th>
+          <p style="font-weight:bold; margin-bottom:10px;">
+            List of ${isPlural ? "students" : "student"}:
+          </p>
 
-          <th style="border:1px solid #cccccc;
-            padding:9px; text-align:left;">
-            Email ID
-          </th>
+          <table cellpadding="0" cellspacing="0"
+            width="100%"
+            style="
+              border-collapse:collapse;
+              font-family:Arial,Helvetica,sans-serif;
+              font-size:12px;
+              margin-bottom:22px;
+            ">
 
-          <th style="border:1px solid #cccccc;
-            padding:9px; text-align:left;">
-            Contact No.
-          </th>
+            <thead>
 
-        </tr>
+              <tr style="
+                background-color:#f0f0f0;
+                color:#202124;
+              ">
 
-      </thead>
+                <th style="border:1px solid #cccccc;
+                  padding:9px; text-align:center;">
+                  Sl. No.
+                </th>
 
-      <tbody>
+                <th style="border:1px solid #cccccc;
+                  padding:9px; text-align:left;">
+                  Name
+                </th>
 
-        ${studentRows}
+                <th style="border:1px solid #cccccc;
+                  padding:9px; text-align:left;">
+                  Roll No.
+                </th>
 
-      </tbody>
+                <th style="border:1px solid #cccccc;
+                  padding:9px; text-align:left;">
+                  Email ID
+                </th>
 
-    </table>
+                <th style="border:1px solid #cccccc;
+                  padding:9px; text-align:left;">
+                  Contact No.
+                </th>
 
-    <p>
-      This internship is an integral part of the
-      B.Tech curriculum and is intended to give
-      students industry-relevant, practical exposure.
+              </tr>
 
-      The official
+            </thead>
 
-      <strong>
-        ${
-          isRevision
-            ? "Revised No Objection Certificate (NOC)"
-            : "No Objection Certificate (NOC)"
-        }
-      </strong>
+            <tbody>
 
-      issued by our Training and Placement Cell is
-      attached to this email for your reference and records
+              ${studentRows}
 
-      (<strong>Ref No:</strong>
-      ${escapeHtml(documentReference)},
-      dated ${escapeHtml(nocDate)}).
-    </p>
+            </tbody>
 
-    <p>We kindly request you to:</p>
+          </table>
 
-    <ol style="padding-left:24px; line-height:1.9;">
+          <p>We kindly request you to:</p>
 
-      <li>
-        Acknowledge receipt of this email and the attached
-        ${isRevision ? "revised NOC" : "NOC"}.
-      </li>
+          <ol style="padding-left:24px; line-height:1.9;">
 
-      <li>
-        Confirm the reporting date, time, and location
-        (or mode of joining) for the students.
-      </li>
+            <li>
+              Acknowledge receipt of this email and the attached
+              NOC.
+            </li>
 
-      <li>
-        Share the name and contact details of the mentor
-        or reporting supervisor, if available.
-      </li>
+            <li>
+              Confirm the reporting date, time, and location
+              (or mode of joining) for the students.
+            </li>
 
-      <li>
-        Issue an internship completion certificate to
-        each student at the end of the programme.
-      </li>
+            <li>
+              Share the name and contact details of the mentor
+              or reporting supervisor, if available.
+            </li>
 
-    </ol>
+            <li>
+              Issue an internship completion certificate to
+              each student at the end of the programme.
+            </li>
 
-    <p>
-      Please note that the NOC is an electronically
-      generated document and should not be altered.
+          </ol>
 
-      ${
-        isRevision
-          ? `The attached revision represents the latest
-             approved version of the NOC.`
-          : ""
-      }
+          <p>
+            Please note that the NOC is an electronically
+            generated document and should not be altered.
 
-      For any clarification or verification, you may
-      contact me directly using the details below.
-    </p>
+            For any clarification or verification, you may
+            contact me directly using the details below.
+          </p>
 
-    <p>
-      We sincerely thank you for providing this opportunity
-      to our students and look forward to a fruitful
-      association with your organisation.
-    </p>
+          <p>
+            We sincerely thank you for providing this opportunity
+            to our students and look forward to a successful
+            association with your organisation.
+          </p>
 
-    <p style="margin-bottom:12px;">
-      With best regards,
-    </p>
+          <p style="margin-bottom:12px;">
+            With best regards,
+          </p>
 
-    <div style="line-height:1.65;">
+          <div style="line-height:1.65;">
 
-      <strong style="font-size:15px;">
-        ${escapeHtml(spocName)}
-      </strong>
+            <strong style="font-size:15px;">
+              ${escapeHtml(spocName)}
+            </strong>
 
-      <br>
+            <br>
 
-      Single Point of Contact (SPOC), Internship &amp; Training
+            Single Point of Contact (SPOC), Internship &amp; Training
 
-      <br>
+            <br>
 
-      Training and Placement Cell
+            Training and Placement Cell
 
-      <br>
+            <br>
 
-      <strong>
-        Jalpaiguri Government Engineering College
-      </strong>
+            <strong>
+              Jalpaiguri Government Engineering College
+            </strong>
 
-      <br>
+            <br>
 
-      Jalpaiguri – 735102, West Bengal
+            Jalpaiguri – 735102, West Bengal
 
-      <br>
+            <br>
 
-      <strong>Phone:</strong>
-      ${escapeHtml(phone)}
+            <strong>Phone:</strong>
+            ${escapeHtml(phone)}
 
-      |
+            |
 
-      <strong>Email:</strong>
-      ${escapeHtml(spocEmail)}
+            <strong>Email:</strong>
+            ${escapeHtml(spocEmail)}
 
-    </div>
+          </div>
 
-    <p style="
-      border-top:1px solid #dddddd;
-      padding-top:14px;
-      margin-top:25px;
-      font-size:13px;
-    ">
+          <p style="
+            border-top:1px solid #dddddd;
+            padding-top:14px;
+            margin-top:25px;
+            font-size:13px;
+          ">
 
-      <strong>Attachment:</strong>
-      ${escapeHtml(fileName)}
+            <strong>Attachment:</strong>
+            ${escapeHtml(fileName)}
 
-    </p>
+          </p>
 
-  </div>
+        </div>
+
+      </td>
+    </tr>
+
+  </table>
 
 </body>
 
@@ -519,12 +504,7 @@ This revision supersedes any previously issued version of the NOC bearing refere
         `${student.fullName || student.name || "-"} | ` +
         `${student.rollNumber || "-"} | ` +
         `${student.email || "-"} | ` +
-        `${formatPhone(
-          student.mobileNumber ||
-            student.mobile ||
-            student.phone ||
-            student.contactNumber,
-        )}`,
+        `${getStudentPhone(student)}`,
     )
     .join("\n");
 
@@ -534,38 +514,26 @@ Dear Sir/Madam,
 
 Greetings from the Training and Placement Cell, Jalpaiguri Government Engineering College (JGEC), Government of West Bengal.
 
-We are pleased to inform you that the following ${isPlural ? "students" : "student"} of the Department of ${departmentName} (${academicDetails}) ${isPlural ? "have" : "has"} been selected to undertake an internship at ${organisationName} from ${formattedStartDate} to ${formattedEndDate}.
+We are pleased to inform you that the following ${isPlural ? "students" : "student"} of the Department of ${departmentName} (${academicDetails}) ${isPlural ? "have" : "has"} been selected to undertake an internship at ${organisationName} from ${formattedStartDate} to ${formattedEndDate}. This internship is an integral part of the B.Tech curriculum and is intended to give students industry-relevant, practical exposure.
 
-${revisionNoticeText}List of ${isPlural ? "students" : "student"}:
+The official No Objection Certificate (NOC) issued by our Training and Placement Cell is attached to this email for your reference and records (Ref No: ${documentReference}, dated ${nocDate}).
+
+List of ${isPlural ? "students" : "student"}:
 
 Sl. No. | Name | Roll No. | Email ID | Contact No.
 
 ${studentList}
 
-This internship is an integral part of the B.Tech curriculum and is intended to give students industry-relevant, practical exposure.
-
-The official ${
-    isRevision
-      ? "Revised No Objection Certificate (NOC)"
-      : "No Objection Certificate (NOC)"
-  } issued by our Training and Placement Cell is attached to this email for your reference and records (Ref No: ${documentReference}, dated ${nocDate}).
-
 We kindly request you to:
 
-1. Acknowledge receipt of this email and the attached ${
-    isRevision ? "revised NOC" : "NOC"
-  }.
+1. Acknowledge receipt of this email and the attached NOC.
 2. Confirm the reporting date, time, and location (or mode of joining) for the students.
 3. Share the name and contact details of the mentor or reporting supervisor, if available.
 4. Issue an internship completion certificate to each student at the end of the programme.
 
-Please note that the NOC is an electronically generated document and should not be altered.${
-    isRevision
-      ? " The attached revision represents the latest approved version of the NOC."
-      : ""
-  } For any clarification or verification, you may contact me directly using the details below.
+Please note that the NOC is an electronically generated document and should not be altered. For any clarification or verification, you may contact me directly using the details below.
 
-We sincerely thank you for providing this opportunity to our students and look forward to a fruitful association with your organisation.
+We sincerely thank you for providing this opportunity to our students and look forward to a successful association with your organisation.
 
 With best regards,
 
