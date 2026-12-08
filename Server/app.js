@@ -44,6 +44,7 @@ import { adminNocRoutes } from "./routes/admin.noc.routes.js";
 import { spocProfileRoutes } from "./routes/spocProfile.routes.js";
 import { spocDashboardRoutes } from "./routes/spocDashboard.routes.js";
 import { spocExperienceRoutes } from "./routes/spocExperience.routes.js";
+import { spocNotificationRoutes } from "./routes/spocNotification.routes.js";
 
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/application", studentApplicationRoutes);
@@ -68,6 +69,7 @@ app.use(
 app.use("/api/v1/admin/analytics", adminAnalyticsRoutes);
 app.use("/api/v1/admin/noc-management", adminNocRoutes);
 app.use("/api/v1/spoc/profile", spocProfileRoutes);
+app.use("/api/v1/spoc", spocNotificationRoutes);
 app.use("/api/v1/dashboard", spocDashboardRoutes);
 
 //Centralize err handlers

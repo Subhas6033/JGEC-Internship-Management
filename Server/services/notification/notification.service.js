@@ -373,7 +373,11 @@ export const getNotifications = async ({
   }
 
   return Notification.find(query)
-    .populate("application", "status designation organisation")
+    .populate({
+      path: "application",
+      select: "status designation organisation",
+      populate: { path: "organisation", select: "organisationName" },
+    })
     .sort({ createdAt: -1 })
     .limit(limit)
     .lean();

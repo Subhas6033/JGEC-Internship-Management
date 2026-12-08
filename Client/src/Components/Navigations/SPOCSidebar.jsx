@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  Bell,
   ClipboardCheck,
   FileCheck2,
   LayoutDashboard,
@@ -24,6 +25,11 @@ const navigation = [
     label: "NOCs",
     to: "/spoc/nocs",
     icon: FileCheck2,
+  },
+  {
+    label: "Notifications",
+    to: "/spoc/notifications",
+    icon: Bell,
   },
   {
     label: "Experience Certificates",
