@@ -58,6 +58,7 @@ spocApplicationRoutes
         ...(req.body || {}),
         decision: "send_back",
         reason: req.body?.reason,
+        requestedFields: req.body?.requestedFields,
       };
 
       return spocReviewController(req, res, next);

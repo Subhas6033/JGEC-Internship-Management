@@ -233,8 +233,8 @@ const useAcceptSpocApplication = () => {
 const useSendBackSpocApplication = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ applicationId, reason }) => {
-      const response = await sendBackSpocApplication(applicationId, reason);
+    mutationFn: async ({ applicationId, reason, requestedFields }) => {
+      const response = await sendBackSpocApplication(applicationId, reason, requestedFields);
       return getApiData(response);
     },
     onSuccess: (_data, variables) => {

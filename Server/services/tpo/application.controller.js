@@ -67,12 +67,13 @@ const acceptApplication = asyncHandler(async (req, res) => {
 // Send the Applications back to the Students
 const sendApplicationBack = asyncHandler(async (req, res) => {
   const { applicationId } = req.params;
-  const { reason } = req.body;
+  const { reason, requestedFields } = req.body;
 
   const application = await sendStudentApplicationBack({
     applicationId,
     tpoId: req.user._id,
     reason,
+    requestedFields,
   });
 
   return res

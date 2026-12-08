@@ -39,6 +39,14 @@ const EVENT_CONFIG = {
       `The application of ${studentName || "a student"} has been approved by the TPO and is awaiting your review.`,
   },
 
+  [T.APPLICATION_RESUBMITTED_TO_SPOC]: {
+    role: R.SPOC,
+    category: "verification",
+    title: "Application resubmitted for SPOC review",
+    message: ({ studentName }) =>
+      `${studentName || "A student"} has updated and resubmitted an application for your review.`,
+  },
+
   [T.TPO_ACCEPTED]: {
     role: R.STUDENT,
     category: "application",

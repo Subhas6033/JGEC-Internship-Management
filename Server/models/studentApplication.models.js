@@ -75,6 +75,19 @@ const studentApplicationSchema = new mongoose.Schema(
       enum: ["tpo", "spoc"],
       default: null,
     },
+    updateRequiredFields: {
+      type: [String],
+      enum: [
+        "tentativeStartDate",
+        "tentativeEndDate",
+        "tentativeWorkLocations",
+        "organisationsEmployye",
+        "designation",
+        "modeOfInternship",
+        "internshipType",
+      ],
+      default: [],
+    },
     status: {
       type: String,
       enum: [

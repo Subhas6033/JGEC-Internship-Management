@@ -1,11 +1,14 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button, Input, Modal } from "../../../../../Components/index";
+import ApplicationUpdateFieldSelector from "../../../../../Components/Common/ApplicationUpdateFieldSelector";
 
 export default function DecisionModal({
   open,
   decision,
   remarks = "",
   setRemarks,
+  requestedFields = [],
+  setRequestedFields,
   actionError,
   actionLoading,
   onClose,
@@ -55,6 +58,14 @@ export default function DecisionModal({
           </div>
         ) : (
           <div>
+            {isSendBack && (
+              <div className="mb-4">
+                <ApplicationUpdateFieldSelector
+                  value={requestedFields}
+                  onChange={setRequestedFields}
+                />
+              </div>
+            )}
             <label className="mb-2 block text-sm font-semibold text-slate-700">
               Remarks <span className="text-red-500">*</span>
             </label>
@@ -96,7 +107,7 @@ export default function DecisionModal({
           </Button>
 
           <Button
-            disabled={actionLoading || (!isApprove && !safeRemarks.trim())}
+            disabled={actionLoading || (!isApprove && !safeRemarks.trim()) || (isSendBack && !requestedFields.length)}
             onClick={onSubmit}
             className={`border! shadow-none! transition-colors disabled:cursor-not-allowed disabled:opacity-60! ${
               isApprove

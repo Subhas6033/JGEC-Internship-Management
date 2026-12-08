@@ -52,7 +52,7 @@ const acceptSpocApplication = (applicationId) => {
 };
 
 // Send the Applications Back to the Students
-const sendBackSpocApplication = (applicationId, reason) => {
+const sendBackSpocApplication = (applicationId, reason, requestedFields = []) => {
   if (!applicationId) {
     throw new Error("Application ID is required");
   }
@@ -63,6 +63,7 @@ const sendBackSpocApplication = (applicationId, reason) => {
 
   return apiClient.post(`/applications/spoc/${applicationId}/send-back`, {
     reason: reason.trim(),
+    requestedFields,
   });
 };
 

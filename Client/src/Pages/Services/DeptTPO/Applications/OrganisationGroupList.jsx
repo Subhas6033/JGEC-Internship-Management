@@ -2,6 +2,7 @@ import { useMemo, useState, useCallback } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { ChevronsDownUp, ChevronsUpDown, Undo2 } from "lucide-react";
 import { Button, Modal, Toast } from "../../../../Components";
+import ApplicationUpdateFieldSelector from "../../../../Components/Common/ApplicationUpdateFieldSelector";
 import {
   useAcceptTpoApplication,
   useSendBackTpoApplication,
@@ -36,6 +37,7 @@ const OrganisationGroupList = ({
   const [sendBackTarget, setSendBackTarget] = useState(null);
   const closeToast = useCallback(() => setActionError(""), []);
   const [reason, setReason] = useState("");
+  const [requestedFields, setRequestedFields] = useState([]);
 
   const toggle = (id) =>
     setExpandedIds((prev) => {
@@ -68,6 +70,7 @@ const OrganisationGroupList = ({
   const closeSendBack = () => {
     setSendBackTarget(null);
     setReason("");
+    setRequestedFields([]);
   };
 
   const handleSendBack = async () => {
@@ -79,6 +82,7 @@ const OrganisationGroupList = ({
       await sendBackApplication({
         applicationId: sendBackTarget._id,
         reason: trimmed,
+        requestedFields,
       });
       closeSendBack();
       await refetch?.();
@@ -160,6 +164,7 @@ const OrganisationGroupList = ({
             onAccept={handleAccept}
             onSendBack={(application) => {
               setReason("");
+              setRequestedFields([]);
               setSendBackTarget(application);
             }}
           />
@@ -174,6 +179,10 @@ const OrganisationGroupList = ({
         size="md"
       >
         <div className="space-y-4">
+          <ApplicationUpdateFieldSelector
+            value={requestedFields}
+            onChange={setRequestedFields}
+          />
           <div>
             <label
               htmlFor="row-send-back-reason"
@@ -209,7 +218,7 @@ const OrganisationGroupList = ({
               variant="primary"
               size="sm"
               onClick={handleSendBack}
-              disabled={!reason.trim() || isSendingBack}
+              disabled={!reason.trim() || !requestedFields.length || isSendingBack}
             >
               <Undo2 size={15} />
               Send back

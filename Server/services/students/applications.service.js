@@ -239,37 +239,14 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
     status: "update_required",
   });
 
-  let application;
-
   if (updateRequiredApplication) {
-    updateRequiredApplication.semester = parsedSemester;
+    throw new APIERR(
+      HTTP_STATUS.CONFLICT,
+      "This application needs an update. Use the resubmit action on the returned application.",
+    );
+  }
 
-    updateRequiredApplication.organisationsEmployye =
-      organisationsEmployye.trim();
-
-    updateRequiredApplication.designation = designation.trim();
-
-    updateRequiredApplication.tentativeStartDate = startDate;
-
-    updateRequiredApplication.tentativeEndDate = endDate;
-
-    updateRequiredApplication.tentativeWorkLocations = cleanedWorkLocations;
-
-    updateRequiredApplication.modeOfInternship = modeOfInternship;
-
-    updateRequiredApplication.internshipType = internshipType;
-
-    updateRequiredApplication.description = description?.trim() || "";
-
-    updateRequiredApplication.status = "submitted";
-
-    updateRequiredApplication.updateRequiredReason = "";
-
-    updateRequiredApplication.updateRequiredBy = null;
-
-    application = await updateRequiredApplication.save();
-  } else {
-    application = await StudentApplication.create({
+  const application = await StudentApplication.create({
       student: studentId,
 
       semester: parsedSemester,
@@ -297,8 +274,7 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
       updateRequiredReason: "",
 
       updateRequiredBy: null,
-    });
-  }
+  });
 
   await application.populate([
     {
@@ -327,9 +303,7 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
       new APIRES(
         HTTP_STATUS.CREATED,
         application,
-        updateRequiredApplication
-          ? "Student application resubmitted successfully"
-          : "Student application submitted successfully",
+        "Student application submitted successfully",
       ),
     );
 });
@@ -468,6 +442,8 @@ const getMyStudentApplications = asyncHandler(async (req, res) => {
 
       updateRequiredBy: 1,
 
+      updateRequiredFields: 1,
+
       organisation: {
         _id: "$organisation._id",
 
@@ -528,6 +504,11 @@ const getMyStudentApplications = asyncHandler(async (req, res) => {
       application.status === "update_required"
         ? application.updateRequiredBy || null
         : null,
+
+    updateRequiredFields:
+      application.status === "update_required"
+        ? application.updateRequiredFields || []
+        : [],
 
     organisation: application.organisation
       ? {

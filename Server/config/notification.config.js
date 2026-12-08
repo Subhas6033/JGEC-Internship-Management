@@ -33,6 +33,7 @@ export const NOTIFICATION_CATEGORIES = Object.freeze([
 export const NOTIFICATION_TYPES = Object.freeze({
   APPLICATION_SUBMITTED: "application_submitted",
   APPLICATION_FORWARDED: "application_forwarded",
+  APPLICATION_RESUBMITTED_TO_SPOC: "application_resubmitted_to_spoc",
   TPO_ACCEPTED: "tpo_accepted",
   TPO_REJECTED: "tpo_rejected",
   TPO_UPDATE_REQUIRED: "tpo_update_required",
