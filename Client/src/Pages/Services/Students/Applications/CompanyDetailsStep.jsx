@@ -15,6 +15,7 @@ const CompanyDetailsStep = ({
   errors,
   organisations = [],
   selectedOrganisation,
+  isOtherOrganisation = false,
   organisationValue,
   setValue,
 }) => {
@@ -59,31 +60,98 @@ const CompanyDetailsStep = ({
               register={register}
               error={errors.organisation?.message}
               required
+              onOtherSelect={() =>
+                setValue("organisation", "others", {
+                  shouldValidate: true,
+                  shouldDirty: true,
+                  shouldTouch: true,
+                })
+              }
             />
           </div>
 
-          {/* Organisation website */}
-          <ReadOnlyField
-            label="Organisation website"
-            value={selectedOrganisation?.organisationSite}
-            icon={<Globe2 size={16} strokeWidth={1.8} />}
-          />
-
-          {/* Organisation email */}
-          <ReadOnlyField
-            label="Organisation email"
-            value={selectedOrganisation?.organisationMail}
-            icon={<Mail size={16} strokeWidth={1.8} />}
-          />
-
-          {/* Organisation location */}
-          <div className="sm:col-span-2">
-            <ReadOnlyField
-              label="Organisation location"
-              value={selectedOrganisation?.organisationLocation}
-              icon={<Building2 size={16} strokeWidth={1.8} />}
-            />
-          </div>
+          {isOtherOrganisation ? (
+            <>
+              <Input
+                label="Organisation name"
+                placeholder="e.g. Acme Technologies"
+                required
+                error={errors.newOrganisationName?.message}
+                {...register("newOrganisationName", {
+                  required: "Please enter the organisation name.",
+                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation name.",
+                  maxLength: { value: 160, message: "Organisation name is too long." },
+                })}
+              />
+              <Input
+                label="Organisation website"
+                type="url"
+                placeholder="https://example.com"
+                required
+                startIcon={<Globe2 size={16} strokeWidth={1.8} />}
+                error={errors.newOrganisationSite?.message}
+                {...register("newOrganisationSite", {
+                  required: "Please enter the organisation website.",
+                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation website.",
+                  pattern: {
+                    value: /^https?:\/\/\S+\.\S+$/i,
+                    message: "Enter a website beginning with http:// or https://.",
+                  },
+                })}
+              />
+              <Input
+                label="Organisation email"
+                type="email"
+                placeholder="contact@example.com"
+                required
+                startIcon={<Mail size={16} strokeWidth={1.8} />}
+                error={errors.newOrganisationMail?.message}
+                {...register("newOrganisationMail", {
+                  required: "Please enter the organisation email.",
+                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation email.",
+                  pattern: {
+                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                    message: "Enter a valid email address.",
+                  },
+                })}
+              />
+              <Input
+                label="Organisation location"
+                placeholder="e.g. Kolkata, West Bengal"
+                required
+                startIcon={<Building2 size={16} strokeWidth={1.8} />}
+                error={errors.newOrganisationLocation?.message}
+                {...register("newOrganisationLocation", {
+                  required: "Please enter the organisation location.",
+                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation location.",
+                  maxLength: { value: 200, message: "Organisation location is too long." },
+                })}
+              />
+              <div className="sm:col-span-2 rounded-lg border border-brand-600/20 bg-brand-600/5 px-3.5 py-3 text-xs leading-5 text-ink-muted">
+                This organisation will be added to the portal when you submit your application.
+              </div>
+            </>
+          ) : (
+            <>
+              <ReadOnlyField
+                label="Organisation website"
+                value={selectedOrganisation?.organisationSite}
+                icon={<Globe2 size={16} strokeWidth={1.8} />}
+              />
+              <ReadOnlyField
+                label="Organisation email"
+                value={selectedOrganisation?.organisationMail}
+                icon={<Mail size={16} strokeWidth={1.8} />}
+              />
+              <div className="sm:col-span-2">
+                <ReadOnlyField
+                  label="Organisation location"
+                  value={selectedOrganisation?.organisationLocation}
+                  icon={<Building2 size={16} strokeWidth={1.8} />}
+                />
+              </div>
+            </>
+          )}
 
           {/* Employee/contact person */}
           <Input
@@ -113,8 +181,9 @@ const CompanyDetailsStep = ({
           <Building2 size={15} className="mt-0.5 shrink-0 text-ink-muted" />
 
           <p className="text-xs leading-5 text-ink-muted">
-            Organisation information is fetched directly from the portal. You
-            cannot modify the organisation website, location or email.
+            {isOtherOrganisation
+              ? "Please provide the organisation's public website and contact email."
+              : "Organisation information is fetched directly from the portal. You cannot modify the organisation website, location or email."}
           </p>
         </div>
       </Card.Content>
@@ -129,6 +198,7 @@ const SearchableOrganisationSelect = ({
   register,
   error,
   required = false,
+  onOtherSelect,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -245,7 +315,8 @@ const SearchableOrganisationSelect = ({
                 selectedOption ? "truncate text-ink" : "truncate text-ink-muted"
               }
             >
-              {selectedOption?.label || "Select an organisation"}
+              {selectedOption?.label ||
+                (value === "others" ? "Others — add a new organisation" : "Select an organisation")}
             </span>
           </span>
 
@@ -364,6 +435,18 @@ const SearchableOrganisationSelect = ({
                   No organisations found.
                 </div>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  onOtherSelect?.();
+                  setIsOpen(false);
+                  setSearch("");
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-md border-t border-border px-3 py-2.5 text-left text-sm font-medium text-brand-700 transition-colors hover:bg-brand-600/10"
+              >
+                <span>Others — add a new organisation</span>
+                {value === "others" && <Check size={16} strokeWidth={2} />}
+              </button>
             </div>
           </div>
         )}

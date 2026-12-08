@@ -53,6 +53,10 @@ const StudentApplicationPage = () => {
     defaultValues: {
       semester: "6",
       organisation: "",
+      newOrganisationName: "",
+      newOrganisationSite: "",
+      newOrganisationMail: "",
+      newOrganisationLocation: "",
       organisationsEmployye: "",
       designation: "",
       internshipType: "",
@@ -88,6 +92,7 @@ const StudentApplicationPage = () => {
   }, [organisationsResponse]);
 
   const selectedOrganisationId = watch("organisation");
+  const isOtherOrganisation = selectedOrganisationId === "others";
   const selectedOrganisation = useMemo(() => {
     if (!selectedOrganisationId) {
       return null;
@@ -114,17 +119,25 @@ const StudentApplicationPage = () => {
   useEffect(() => {
     if (
       selectedOrganisationId &&
+      !isOtherOrganisation &&
       organisations.length > 0 &&
       !selectedOrganisation
     ) {
       setValue("organisation", "");
     }
-  }, [selectedOrganisationId, organisations, selectedOrganisation, setValue]);
+  }, [selectedOrganisationId, isOtherOrganisation, organisations, selectedOrganisation, setValue]);
 
   const stepFields = {
     1: ["semester"],
 
-    2: ["organisation", "organisationsEmployye", "designation"],
+    2: [
+      "organisation",
+      ...(isOtherOrganisation
+        ? ["newOrganisationName", "newOrganisationSite", "newOrganisationMail", "newOrganisationLocation"]
+        : []),
+      "organisationsEmployye",
+      "designation",
+    ],
 
     3: [
       "tentativeWorkLocations",
@@ -158,7 +171,7 @@ const StudentApplicationPage = () => {
         });
         return;
       }
-      if (currentStep === 2 && !selectedOrganisation) {
+      if (currentStep === 2 && !isOtherOrganisation && !selectedOrganisation) {
         showToast({
           title: "Organisation required",
           message: "Please select a valid organisation before continuing.",
@@ -201,7 +214,7 @@ const StudentApplicationPage = () => {
 
   const onSubmit = async (data) => {
     try {
-      if (!selectedOrganisation) {
+      if (!isOtherOrganisation && !selectedOrganisation) {
         showToast({
           title: "Organisation required",
           message: "Please select a valid organisation before submitting.",
@@ -213,6 +226,14 @@ const StudentApplicationPage = () => {
       const applicationPayload = {
         semester: Number(data.semester),
         organisation: data.organisation,
+        ...(isOtherOrganisation && {
+          newOrganisation: {
+            organisationName: data.newOrganisationName.trim(),
+            organisationSite: data.newOrganisationSite.trim(),
+            organisationMail: data.newOrganisationMail.trim(),
+            organisationLocation: data.newOrganisationLocation.trim(),
+          },
+        }),
         organisationsEmployye: data.organisationsEmployye.trim(),
         designation: data.designation.trim(),
         tentativeStartDate: data.tentativeStartDate,
@@ -405,6 +426,7 @@ const StudentApplicationPage = () => {
                   errors={errors}
                   organisations={organisations}
                   selectedOrganisation={selectedOrganisation}
+                  isOtherOrganisation={isOtherOrganisation}
                   organisationValue={selectedOrganisationId}
                   setValue={setValue}
                 />
