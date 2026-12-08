@@ -1,3 +1,5 @@
+import { motion } from "framer-motion";
+import { fadeUp, scaleIn, staggerContainer } from "../../../../Animations/animations";
 import { Users, FileText, BriefcaseBusiness, FileBarChart } from "lucide-react";
 
 const actions = [
@@ -33,20 +35,21 @@ const actions = [
 
 const QuickActions = ({ onNavigate }) => {
   return (
-    <section>
-      <div className="mb-4">
+    <motion.section variants={fadeUp}>
+      <motion.div variants={fadeUp} className="mb-4">
         <h3 className="font-semibold text-ink">Quick Actions</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Frequently used dashboard sections
         </p>
-      </div>
+      </motion.div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <motion.div variants={staggerContainer} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {actions.map((action) => {
           const Icon = action.icon;
 
           return (
-            <button
+            <motion.button
+              variants={scaleIn}
               key={action.page}
               type="button"
               onClick={() => onNavigate?.(action.page)}
@@ -64,11 +67,11 @@ const QuickActions = ({ onNavigate }) => {
                   {action.description}
                 </p>
               </div>
-            </button>
+            </motion.button>
           );
         })}
-      </div>
-    </section>
+      </motion.div>
+    </motion.section>
   );
 };
 

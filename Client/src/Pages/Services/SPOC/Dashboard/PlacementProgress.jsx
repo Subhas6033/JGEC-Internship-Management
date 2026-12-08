@@ -1,3 +1,6 @@
+import { motion } from "framer-motion";
+import { fadeUp, progressAnimation, staggerContainer, viewport } from "../../../../Animations/animations";
+
 const PlacementProgress = ({ data = null }) => {
   const {
     totalStudents = 0,
@@ -32,7 +35,7 @@ const PlacementProgress = ({ data = null }) => {
   ];
 
   return (
-    <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+    <motion.div variants={fadeUp} className="rounded-xl border border-border bg-white p-5 shadow-sm">
       <div className="mb-5">
         <h3 className="font-semibold text-ink">Placement Progress</h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -54,36 +57,39 @@ const PlacementProgress = ({ data = null }) => {
       </div>
 
       <div className="mt-5 h-3 overflow-hidden rounded-full bg-gray-100">
-        <div
+        <motion.div
+          initial={progressAnimation.initial}
+          whileInView={progressAnimation.animate}
+          viewport={viewport}
+          style={{ width: `${Math.min(calculatedPlacementRate, 100)}%`, transformOrigin: "left" }}
           className="h-full rounded-full bg-green-500 transition-all"
-          style={{ width: `${Math.min(calculatedPlacementRate, 100)}%` }}
         />
       </div>
 
-      <div className="mt-6 space-y-4">
+      <motion.div variants={staggerContainer} className="mt-6 space-y-4">
         {metrics.map((metric) => (
-          <div key={metric.label}>
+          <motion.div variants={fadeUp} key={metric.label}>
             <div className="mb-2 flex justify-between text-sm">
               <span className="text-muted-foreground">{metric.label}</span>
               <span className="font-semibold text-ink">{metric.value}</span>
             </div>
 
             <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-              <div
-                className={`h-full rounded-full ${metric.color}`}
+              <motion.div
+                initial={progressAnimation.initial}
+                whileInView={progressAnimation.animate}
+                viewport={viewport}
                 style={{
-                  width: `${
-                    totalStudents
-                      ? Math.min((metric.value / totalStudents) * 100, 100)
-                      : 0
-                  }%`,
+                  width: `${totalStudents ? Math.min((metric.value / totalStudents) * 100, 100) : 0}%`,
+                  transformOrigin: "left",
                 }}
+                className={`h-full rounded-full ${metric.color}`}
               />
             </div>
-          </div>
+          </motion.div>
         ))}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
 

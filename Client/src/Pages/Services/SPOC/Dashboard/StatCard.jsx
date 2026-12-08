@@ -1,3 +1,6 @@
+import { motion } from "framer-motion";
+import { scaleIn } from "../../../../Animations/animations";
+
 const StatCard = ({
   title,
   value,
@@ -7,7 +10,7 @@ const StatCard = ({
   iconClass,
 }) => {
   return (
-    <div className="rounded-xl border border-border bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
+    <motion.div variants={scaleIn} className="rounded-xl border border-border bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-muted-foreground">{title}</p>
@@ -31,7 +34,7 @@ const StatCard = ({
 
         <span className="text-xs text-muted-foreground">{description}</span>
       </div>
-    </div>
+    </motion.div>
   );
 };
 

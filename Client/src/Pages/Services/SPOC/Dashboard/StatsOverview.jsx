@@ -1,3 +1,5 @@
+import { motion } from "framer-motion";
+import { fadeUp, staggerContainer } from "../../../../Animations/animations";
 import {
   Users,
   FileText,
@@ -63,20 +65,20 @@ const StatsOverview = ({ data }) => {
   ];
 
   return (
-    <section>
-      <div className="mb-4">
+    <motion.section variants={fadeUp}>
+      <motion.div variants={fadeUp} className="mb-4">
         <h2 className="text-lg font-semibold text-ink">Overview</h2>
         <p className="text-sm text-muted-foreground">
           Your college placement summary
         </p>
-      </div>
+      </motion.div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <motion.div variants={staggerContainer} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {dashboardStats.map((stat) => (
           <StatCard key={stat.title} {...stat} />
         ))}
-      </div>
-    </section>
+      </motion.div>
+    </motion.section>
   );
 };
 

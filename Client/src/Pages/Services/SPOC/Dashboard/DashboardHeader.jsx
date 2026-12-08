@@ -1,6 +1,9 @@
+import { motion } from "framer-motion";
+import { fadeUp } from "../../../../Animations/animations";
+
 const DashboardHeader = ({ onNavigate }) => {
   return (
-    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <motion.div variants={fadeUp} className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           SPOC Dashboard
@@ -9,7 +12,7 @@ const DashboardHeader = ({ onNavigate }) => {
           Monitor student applications and placement activities.
         </p>
       </div>
-    </div>
+    </motion.div>
   );
 };
 

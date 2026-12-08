@@ -1,3 +1,5 @@
+import { motion } from "framer-motion";
+import { fadeUp } from "../../../../Animations/animations";
 import { Table } from "../../../../Components/index";
 
 const getStatusStyle = (status) => {
@@ -71,7 +73,7 @@ const RecentApplications = ({ data = [], onViewAll }) => {
     : [];
 
   return (
-    <section className="rounded-xl border border-border bg-white p-4 shadow-sm sm:p-5">
+    <motion.section variants={fadeUp} className="rounded-xl border border-border bg-white p-4 shadow-sm sm:p-5">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-semibold text-ink">Recent Applications</h3>
@@ -89,7 +91,7 @@ const RecentApplications = ({ data = [], onViewAll }) => {
         emptyDescription="Student applications will appear here."
         getRowKey={(row) => row.id || row._id}
       />
-    </section>
+    </motion.section>
   );
 };
 
