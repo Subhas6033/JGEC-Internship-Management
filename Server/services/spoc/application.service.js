@@ -16,6 +16,10 @@ import {
   NOTIFICATION_ROLES,
   NOTIFICATION_TYPES as T,
 } from "../../config/notification.config.js";
+import {
+  APPLICATION_UPDATE_FIELDS,
+  normalizeApplicationUpdateFields,
+} from "../../config/applicationUpdate.config.js";
 
 // Applications Status
 const SPOC_APPROVED_STATUS = "approved_by_spoc";
@@ -595,6 +599,7 @@ export const reviewByTpo = async ({
   reviewerId,
   decision,
   reason = "",
+  requestedFields = [],
 }) => {
   validateObjectId(applicationId, "Invalid application ID");
   validateObjectId(reviewerId, "Invalid TPO user ID");
@@ -609,6 +614,19 @@ export const reviewByTpo = async ({
   const application = await StudentApplication.findById(applicationId);
   if (!application) {
     throw new APIERR(HTTP_STATUS.NOT_FOUND, "Application not found");
+  }
+
+  const updateFields = normalizeApplicationUpdateFields(requestedFields);
+  if (
+    normalizedDecision === "send_back" &&
+    (!reviewReason ||
+      !updateFields.length ||
+      updateFields.length !== requestedFields?.length)
+  ) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "A reason and at least one valid application field are required to send back",
+    );
   }
 
   if (
@@ -629,6 +647,7 @@ export const reviewByTpo = async ({
     application.rejectedBy = null;
     application.updateRequiredReason = "";
     application.updateRequiredBy = null;
+    application.updateRequiredFields = [];
   }
 
   // TPO rejection
@@ -638,6 +657,7 @@ export const reviewByTpo = async ({
     application.rejectedBy = "tpo";
     application.updateRequiredReason = "";
     application.updateRequiredBy = null;
+    application.updateRequiredFields = [];
   }
 
   // Send application back for corrections
@@ -645,6 +665,7 @@ export const reviewByTpo = async ({
     application.status = "update_required";
     application.updateRequiredReason = reviewReason;
     application.updateRequiredBy = "tpo";
+    application.updateRequiredFields = updateFields;
     application.rejectionReason = "";
     application.rejectedBy = null;
   }
@@ -668,6 +689,7 @@ export const reviewBySpoc = async ({
   reviewerId,
   decision,
   reason = "",
+  requestedFields = [],
 }) => {
   validateObjectId(applicationId, "Invalid application ID");
   validateObjectId(reviewerId, "Invalid SPOC user ID");
@@ -687,6 +709,19 @@ export const reviewBySpoc = async ({
 
   if (!application) {
     throw new APIERR(HTTP_STATUS.NOT_FOUND, "Application not found");
+  }
+
+  const updateFields = normalizeApplicationUpdateFields(requestedFields);
+  if (
+    normalizedDecision === "send_back" &&
+    (!reviewReason ||
+      !updateFields.length ||
+      updateFields.length !== requestedFields?.length)
+  ) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "A reason and at least one valid application field are required to send back",
+    );
   }
 
   // Allow retry if SPOC approved but NOC generation failed
@@ -719,6 +754,7 @@ export const reviewBySpoc = async ({
 
       application.updateRequiredReason = "";
       application.updateRequiredBy = null;
+      application.updateRequiredFields = [];
 
       application.spocReviewedBy = reviewerId;
       application.spocReviewedAt = new Date();
@@ -782,6 +818,7 @@ export const reviewBySpoc = async ({
 
     application.updateRequiredReason = "";
     application.updateRequiredBy = null;
+    application.updateRequiredFields = [];
   }
 
   // ==========================================================
@@ -792,6 +829,7 @@ export const reviewBySpoc = async ({
 
     application.updateRequiredReason = reviewReason;
     application.updateRequiredBy = "spoc";
+    application.updateRequiredFields = updateFields;
 
     application.rejectionReason = "";
     application.rejectedBy = null;
@@ -816,7 +854,11 @@ export const reviewBySpoc = async ({
 };
 
 // Resubmit applications
-export const resubmitApplication = async ({ applicationId, studentId }) => {
+export const resubmitApplication = async ({
+  applicationId,
+  studentId,
+  updates = {},
+}) => {
   validateObjectId(applicationId, "Invalid application ID");
   validateObjectId(studentId, "Invalid student ID");
 
@@ -836,16 +878,119 @@ export const resubmitApplication = async ({ applicationId, studentId }) => {
     );
   }
 
-  application.status = "submitted";
-  application.updateRequiredReason = "";
-  application.updateRequiredBy = null;
-  application.rejectionReason = "";
-  application.rejectedBy = null;
-  application.tpoReviewedBy = null;
-  application.tpoReviewedAt = null;
-  application.spocReviewedBy = null;
-  application.spocReviewedAt = null;
-  await application.save();
+  const requestedFields = normalizeApplicationUpdateFields(
+    application.updateRequiredFields,
+  );
+  const editableFields = requestedFields.length
+    ? requestedFields
+    : Object.keys(APPLICATION_UPDATE_FIELDS);
+
+  if (!application.updateRequiredBy) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "The application review stage could not be determined",
+    );
+  }
+
+  // Only fields explicitly requested by the reviewer can be changed here.
+  for (const field of editableFields) {
+    if (!Object.prototype.hasOwnProperty.call(updates, field)) {
+      throw new APIERR(
+        HTTP_STATUS.BAD_REQUEST,
+        `Please provide the requested ${field} update`,
+      );
+    }
+  }
+
+  const nextValues = {};
+  for (const field of editableFields) {
+    const value = updates[field];
+    if (field === "tentativeStartDate" || field === "tentativeEndDate") {
+      const date = new Date(value);
+      if (!value || Number.isNaN(date.getTime())) {
+        throw new APIERR(HTTP_STATUS.BAD_REQUEST, `A valid ${field} is required`);
+      }
+      nextValues[field] = date;
+    } else if (field === "tentativeWorkLocations") {
+      const locations = Array.isArray(value)
+        ? value
+        : typeof value === "string"
+          ? value.split(/\r?\n/)
+          : [];
+      const cleanedLocations = locations
+        .filter((location) => typeof location === "string")
+        .map((location) => location.trim())
+        .filter(Boolean);
+      if (!cleanedLocations.length || cleanedLocations.length > 10) {
+        throw new APIERR(
+          HTTP_STATUS.BAD_REQUEST,
+          "Provide between 1 and 10 valid work locations",
+        );
+      }
+      nextValues[field] = cleanedLocations;
+    } else if (field === "organisationsEmployye" || field === "designation") {
+      if (typeof value !== "string" || !value.trim() || value.trim().length > 200) {
+        throw new APIERR(
+          HTTP_STATUS.BAD_REQUEST,
+          `${field} must contain between 1 and 200 characters`,
+        );
+      }
+      nextValues[field] = value.trim();
+    } else if (field === "modeOfInternship") {
+      if (!["onsite", "remote", "hybrid"].includes(value)) {
+        throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid internship mode");
+      }
+      nextValues[field] = value;
+    } else if (field === "internshipType") {
+      if (!["summer", "winter", "semester", "fulltime", "others"].includes(value)) {
+        throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid internship type");
+      }
+      nextValues[field] = value;
+    }
+  }
+
+  const nextStart = nextValues.tentativeStartDate || application.tentativeStartDate;
+  const nextEnd = nextValues.tentativeEndDate || application.tentativeEndDate;
+  if (nextEnd < nextStart) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "Internship end date cannot be before the start date",
+    );
+  }
+
+  const sendBackBy = application.updateRequiredBy;
+  // A SPOC send-back returns directly to SPOC review. A TPO send-back
+  // returns to the TPO review queue. The conditional write prevents replay.
+  const resubmittedApplication = await StudentApplication.findOneAndUpdate(
+    {
+      _id: application._id,
+      student: studentId,
+      status: "update_required",
+      updateRequiredBy: sendBackBy,
+    },
+    {
+      $set: {
+        ...nextValues,
+        status: sendBackBy === "spoc" ? "under_spoc_review" : "submitted",
+        updateRequiredReason: "",
+        updateRequiredBy: null,
+        updateRequiredFields: [],
+        rejectionReason: "",
+        rejectedBy: null,
+        tpoReviewedBy: null,
+        tpoReviewedAt: null,
+        spocReviewedBy: null,
+        spocReviewedAt: null,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!resubmittedApplication) {
+    throw new APIERR(
+      HTTP_STATUS.CONFLICT,
+      "This application has already been resubmitted. Refresh and try again.",
+    );
+  }
 
   const student = await Student.findById(studentId)
     .select("fullName name department")
@@ -853,8 +998,11 @@ export const resubmitApplication = async ({ applicationId, studentId }) => {
 
   try {
     await publishEvent({
-      type: T.APPLICATION_SUBMITTED,
-      application: application._id,
+      type:
+        sendBackBy === "spoc"
+          ? T.APPLICATION_RESUBMITTED_TO_SPOC
+          : T.APPLICATION_SUBMITTED,
+      application: resubmittedApplication._id,
       actor: {
         id: studentId,
         role: NOTIFICATION_ROLES.STUDENT,
@@ -871,7 +1019,7 @@ export const resubmitApplication = async ({ applicationId, studentId }) => {
     );
   }
 
-  return application;
+  return resubmittedApplication;
 };
 
 const dateKey = (value) => {

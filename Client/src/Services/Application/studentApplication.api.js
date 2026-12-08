@@ -34,9 +34,15 @@ const withdrawStudentApplication = (applicationId) => {
   return apiClient.patch(`/application/students/${applicationId}/withdraw`);
 };
 
+const resubmitStudentApplication = (applicationId, updates) => {
+  if (!applicationId) throw new Error("Application ID is required");
+  return apiClient.patch(`/applications/${applicationId}/resubmit`, updates);
+};
+
 export {
   submitStudentApplication,
   getStudentApplications,
   getStudentApplicationById,
   withdrawStudentApplication,
+  resubmitStudentApplication,
 };

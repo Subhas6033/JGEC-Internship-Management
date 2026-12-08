@@ -88,7 +88,7 @@ export const getApplicationController = asyncHandler(async (req, res) => {
 
 // TPO reviews
 export const tpoReviewController = asyncHandler(async (req, res) => {
-  const { decision, reason } = req.body;
+  const { decision, reason, requestedFields } = req.body;
   const { applicationId } = req.params;
   const reviewerId = req.user?._id || req.user?.id || req.userId;
   const application = await reviewByTpo({
@@ -96,6 +96,7 @@ export const tpoReviewController = asyncHandler(async (req, res) => {
     reviewerId,
     decision,
     reason,
+    requestedFields,
   });
 
   return res
@@ -111,7 +112,7 @@ export const tpoReviewController = asyncHandler(async (req, res) => {
 
 // SPOC reviews
 export const spocReviewController = asyncHandler(async (req, res) => {
-  const { decision, reason } = req.body;
+  const { decision, reason, requestedFields } = req.body;
   const { applicationId } = req.params;
   const reviewerId = req.user?._id || req.user?.id || req.userId;
   const application = await reviewBySpoc({
@@ -119,6 +120,7 @@ export const spocReviewController = asyncHandler(async (req, res) => {
     reviewerId,
     decision,
     reason,
+    requestedFields,
   });
 
   return res
@@ -141,6 +143,7 @@ export const resubmitApplicationController = asyncHandler(async (req, res) => {
   const application = await resubmitApplication({
     applicationId,
     studentId,
+    updates: req.body || {},
   });
 
   return res

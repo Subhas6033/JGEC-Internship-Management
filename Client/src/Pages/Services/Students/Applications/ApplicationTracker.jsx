@@ -1,4 +1,7 @@
-import { AlertCircle, Check, Clock3, FileText, MapPin } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, Check, Clock3, FileText, MapPin, Send } from "lucide-react";
+import { Button } from "../../../../Components";
+import ResubmitApplicationModal from "./ResubmitApplicationModal";
 
 // Format application date
 const formatApplicationDate = (date) => {
@@ -115,6 +118,7 @@ const getTimelineProgress = (status) => {
 };
 
 const ApplicationTracker = ({ application }) => {
+  const [resubmitOpen, setResubmitOpen] = useState(false);
   if (!application) {
     return (
       <div className="flex min-h-105 items-center justify-center rounded-2xl border border-border bg-card px-6 text-center shadow-sm">
@@ -354,6 +358,26 @@ const ApplicationTracker = ({ application }) => {
               <p className="mt-1.5 whitespace-pre-wrap wrap-break-word text-sm leading-5 text-amber-950">
                 {application.updateRequiredReason}
               </p>
+                {Array.isArray(application.updateRequiredFields) &&
+                  application.updateRequiredFields.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {application.updateRequiredFields.map((field) => (
+                        <span key={field} className="rounded-full border border-amber-300 bg-white/70 px-2.5 py-1 text-[10px] font-medium text-amber-900">
+                          {getUpdateFieldLabel(field)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setResubmitOpen(true)}
+                  className="mt-4 bg-brand-700 text-white hover:bg-brand-800"
+                >
+                  <Send size={14} />
+                  Update and resubmit
+                </Button>
             </div>
           </div>
         </div>
@@ -476,8 +500,24 @@ const ApplicationTracker = ({ application }) => {
           </div>
         )}
       </div>
+      <ResubmitApplicationModal
+        application={application}
+        open={resubmitOpen}
+        onClose={() => setResubmitOpen(false)}
+      />
     </div>
   );
 };
+
+const getUpdateFieldLabel = (field) =>
+  ({
+    tentativeStartDate: "Start date",
+    tentativeEndDate: "End date",
+    tentativeWorkLocations: "Work locations",
+    organisationsEmployye: "Apply to",
+    designation: "Internship role",
+    modeOfInternship: "Mode",
+    internshipType: "Internship type",
+  })[field] || field;
 
 export default ApplicationTracker;

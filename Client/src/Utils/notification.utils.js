@@ -49,10 +49,13 @@ export const toNotificationView = (notification) => ({
     : notificationTypes.SYSTEM,
   title: notification.title,
   message: notification.message,
+  eventType: notification.type,
   read: notification.status === "read",
   time: formatTime(notification.createdAt),
   date: formatDate(notification.createdAt),
-  company: notification.metadata?.organisationName,
+  company:
+    notification.metadata?.organisationName ||
+    notification.application?.organisation?.organisationName,
   applicationCount: notification.metadata?.count,
   applicationId:
     notification.application?._id ?? notification.application ?? null,

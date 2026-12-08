@@ -1,14 +1,29 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   submitStudentApplication,
   getStudentApplications,
   getStudentApplicationById,
   withdrawStudentApplication,
+  resubmitStudentApplication,
 } from "../Application/studentApplication.api.js";
 
 const useSubmitStudentApplication = () => {
   return useMutation({
     mutationFn: submitStudentApplication,
+  });
+};
+
+const useResubmitStudentApplication = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ applicationId, updates }) =>
+      resubmitStudentApplication(applicationId, updates),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["studentApplications"] });
+      queryClient.invalidateQueries({
+        queryKey: ["studentApplication", variables.applicationId],
+      });
+    },
   });
 };
 
@@ -57,6 +72,7 @@ const useWithdrawStudentApplication = () => {
 
 export {
   useSubmitStudentApplication,
+  useResubmitStudentApplication,
   useStudentApplications,
   useStudentApplication,
   useWithdrawStudentApplication,

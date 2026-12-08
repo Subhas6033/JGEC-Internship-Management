@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import DashboardHeader from "./DashboardHeader";
 import StatsOverview from "./StatsOverview";
 import ApplicationStatusChart from "./ApplicationStatusChart";
@@ -8,23 +9,38 @@ import PendingTasks from "./PendingTasks";
 import QuickActions from "./QuickActions";
 import { useSpocDashboard } from "../../../../Services/Queries/spocDashboard.queries";
 import { Card } from "../../../../Components/index";
+import {
+  fadeUp,
+  pageFade,
+  viewport,
+} from "../../../../Animations/animations";
 
 const SPOCDashboard = ({ onNavigate }) => {
   const { data: dashboardData, isLoading, isError, error } = useSpocDashboard();
 
   if (isLoading) {
     return (
-      <div className="min-h-screen space-y-8 bg-cream-soft p-4 sm:p-6 lg:p-8">
+      <motion.div
+        initial="hidden"
+        animate="visible"
+        variants={pageFade}
+        className="min-h-screen space-y-8 bg-cream-soft p-4 sm:p-6 lg:p-8"
+      >
         <div className="flex min-h-96 items-center justify-center">
           <p className="text-sm text-ink-muted">Loading dashboard...</p>
         </div>
-      </div>
+      </motion.div>
     );
   }
 
   if (isError) {
     return (
-      <div className="min-h-screen space-y-8 bg-cream-soft p-4 sm:p-6 lg:p-8">
+      <motion.div
+        initial="hidden"
+        animate="visible"
+        variants={pageFade}
+        className="min-h-screen space-y-8 bg-cream-soft p-4 sm:p-6 lg:p-8"
+      >
         <div className="px-4 py-8">
           <Card className="border-red-200 bg-red-50">
             <Card.Content className="p-6">
@@ -39,20 +55,24 @@ const SPOCDashboard = ({ onNavigate }) => {
             </Card.Content>
           </Card>
         </div>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="min-h-screen space-y-8 bg-cream-soft p-4 sm:p-6 lg:p-8">
+    <motion.div className="min-h-screen space-y-8 bg-cream-soft p-4 sm:p-6 lg:p-8">
       {/* Dashboard Header */}
-      <DashboardHeader onNavigate={onNavigate} />
+      <motion.section initial="hidden" whileInView="visible" viewport={viewport} variants={fadeUp}>
+        <DashboardHeader onNavigate={onNavigate} />
+      </motion.section>
 
       {/* Overview Statistics */}
-      <StatsOverview data={dashboardData} />
+      <motion.section initial="hidden" whileInView="visible" viewport={viewport} variants={fadeUp}>
+        <StatsOverview data={dashboardData} />
+      </motion.section>
 
       {/* Application and Placement Analytics */}
-      <section>
+      <motion.section initial="hidden" whileInView="visible" viewport={viewport} variants={fadeUp}>
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-ink">
             Placement Analytics
@@ -66,30 +86,40 @@ const SPOCDashboard = ({ onNavigate }) => {
           <ApplicationStatusChart data={dashboardData?.applicationStatus} />
           <MonthlyApplicationsChart data={dashboardData?.monthlyApplications} />
         </div>
-      </section>
+      </motion.section>
 
       {/* Placement Progress */}
-      <section>
+      <motion.section initial="hidden" whileInView="visible" viewport={viewport} variants={fadeUp}>
         <PlacementProgress data={dashboardData?.placementStats} />
-      </section>
+      </motion.section>
 
       {/* Recent Applications */}
-      <RecentApplications
-        data={dashboardData?.recentApplications}
-        onViewAll={() => onNavigate?.("applications")}
-      />
+      <motion.section initial="hidden" whileInView="visible" viewport={viewport} variants={fadeUp}>
+        <RecentApplications
+          data={dashboardData?.recentApplications}
+          onViewAll={() => onNavigate?.("applications")}
+        />
+      </motion.section>
 
       {/* Tasks and Deadlines */}
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <motion.section
+        initial="hidden"
+        whileInView="visible"
+        viewport={viewport}
+        variants={fadeUp}
+        className="grid grid-cols-1 gap-5 xl:grid-cols-2"
+      >
         <PendingTasks
           data={dashboardData?.pendingTasks}
           onViewAll={() => onNavigate?.("applications")}
         />
-      </section>
+      </motion.section>
 
       {/* Quick Actions */}
-      <QuickActions onNavigate={onNavigate} />
-    </div>
+      <motion.section initial="hidden" whileInView="visible" viewport={viewport} variants={fadeUp}>
+        <QuickActions onNavigate={onNavigate} />
+      </motion.section>
+    </motion.div>
   );
 };
 

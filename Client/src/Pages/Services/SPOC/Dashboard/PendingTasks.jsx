@@ -1,3 +1,5 @@
+import { motion } from "framer-motion";
+import { fadeUp, staggerContainer } from "../../../../Animations/animations";
 import { AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
 
 const priorityStyles = {
@@ -32,7 +34,7 @@ const PendingTasks = ({ data = [], onViewAll }) => {
   const hasData = tasks.some((task) => task.title !== "No pending tasks");
 
   return (
-    <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+    <motion.div variants={fadeUp} className="rounded-xl border border-border bg-white p-5 shadow-sm">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <h3 className="font-semibold text-ink">Pending Tasks</h3>
@@ -44,10 +46,11 @@ const PendingTasks = ({ data = [], onViewAll }) => {
         {hasData && <AlertCircle className="h-5 w-5 text-amber-500" />}
       </div>
 
-      <div className="space-y-4">
+      <motion.div variants={staggerContainer} className="space-y-4">
         {tasks.filter((t) => t.title !== "No pending tasks").length > 0 ? (
           tasks.map((task) => (
-            <div
+            <motion.div
+              variants={fadeUp}
               key={task.id}
               className="flex items-start gap-3 border-b border-border pb-4 last:border-0 last:pb-0"
             >
@@ -64,10 +67,10 @@ const PendingTasks = ({ data = [], onViewAll }) => {
                   {task.description}
                 </p>
               </div>
-            </div>
+            </motion.div>
           ))
         ) : (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
+          <motion.div variants={fadeUp} className="flex flex-col items-center justify-center py-8 text-center">
             <div className="mb-2 flex size-11 items-center justify-center rounded-full bg-green-100 text-green-600">
               <CheckCircle2 size={19} />
             </div>
@@ -75,9 +78,9 @@ const PendingTasks = ({ data = [], onViewAll }) => {
             <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
               You've caught up on all your tasks. Great job!
             </p>
-          </div>
+          </motion.div>
         )}
-      </div>
+      </motion.div>
 
       {hasData && (
         <button
@@ -89,7 +92,7 @@ const PendingTasks = ({ data = [], onViewAll }) => {
           <ArrowRight className="h-4 w-4" />
         </button>
       )}
-    </div>
+    </motion.div>
   );
 };
 

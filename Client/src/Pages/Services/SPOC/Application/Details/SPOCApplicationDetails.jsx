@@ -119,6 +119,7 @@ export default function SPOCApplicationDetails() {
   const [showDecisionModal, setShowDecisionModal] = useState(false);
   const [decision, setDecision] = useState("");
   const [remarks, setRemarks] = useState("");
+  const [requestedFields, setRequestedFields] = useState([]);
   const [actionError, setActionError] = useState("");
   const [isOpeningNoc, setIsOpeningNoc] = useState(false);
 
@@ -169,6 +170,7 @@ export default function SPOCApplicationDetails() {
   const openDecisionModal = (selectedDecision) => {
     setDecision(selectedDecision);
     setRemarks("");
+    setRequestedFields([]);
     setActionError("");
     setShowDecisionModal(true);
   };
@@ -179,6 +181,7 @@ export default function SPOCApplicationDetails() {
     setShowDecisionModal(false);
     setDecision("");
     setRemarks("");
+    setRequestedFields([]);
     setActionError("");
   };
 
@@ -208,6 +211,7 @@ export default function SPOCApplicationDetails() {
         await sendBackMutation.mutateAsync({
           applicationId,
           reason: trimmedRemarks,
+          requestedFields,
         });
       } else if (decision === "reject") {
         setActionError(
@@ -462,6 +466,8 @@ export default function SPOCApplicationDetails() {
             decision={decision}
             remarks={remarks}
             setRemarks={setRemarks}
+        requestedFields={requestedFields}
+        setRequestedFields={setRequestedFields}
             actionError={actionError}
             actionLoading={actionLoading}
             onClose={closeDecisionModal}

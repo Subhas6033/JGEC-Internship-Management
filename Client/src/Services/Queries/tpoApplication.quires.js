@@ -83,8 +83,8 @@ const useAcceptTpoApplication = () => {
 const useSendBackTpoApplication = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ applicationId, reason }) => {
-      const response = await sendBackTpoApplication(applicationId, reason);
+    mutationFn: async ({ applicationId, reason, requestedFields }) => {
+      const response = await sendBackTpoApplication(applicationId, reason, requestedFields);
       return getApiData(response);
     },
     onSuccess: (_data, variables) => {

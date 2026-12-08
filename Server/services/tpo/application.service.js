@@ -11,6 +11,7 @@ import {
   NOTIFICATION_ROLES as R,
   NOTIFICATION_TYPES as T,
 } from "../../config/notification.config.js";
+import { normalizeApplicationUpdateFields } from "../../config/applicationUpdate.config.js";
 
 // Get TPO applications BY ID
 const getTpoApplicationById = async ({ applicationId, user }) => {
@@ -274,6 +275,7 @@ const acceptStudentApplication = async ({ applicationId, tpoId }) => {
   application.tpoReviewedAt = new Date();
   application.updateRequiredReason = "";
   application.updateRequiredBy = null;
+  application.updateRequiredFields = [];
   application.rejectionReason = "";
   application.rejectedBy = null;
   await application.save();
@@ -293,7 +295,12 @@ const acceptStudentApplication = async ({ applicationId, tpoId }) => {
 };
 
 // Send applications Back to the Students
-const sendStudentApplicationBack = async ({ applicationId, tpoId, reason }) => {
+const sendStudentApplicationBack = async ({
+  applicationId,
+  tpoId,
+  reason,
+  requestedFields,
+}) => {
   if (!mongoose.Types.ObjectId.isValid(applicationId)) {
     throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid application ID");
   }
@@ -306,6 +313,14 @@ const sendStudentApplicationBack = async ({ applicationId, tpoId, reason }) => {
     throw new APIERR(
       HTTP_STATUS.BAD_REQUEST,
       "A reason is required when sending an application back",
+    );
+  }
+
+  const updateFields = normalizeApplicationUpdateFields(requestedFields);
+  if (!updateFields.length || updateFields.length !== requestedFields?.length) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "Select at least one valid application field to send back",
     );
   }
 
@@ -332,6 +347,7 @@ const sendStudentApplicationBack = async ({ applicationId, tpoId, reason }) => {
   application.status = "update_required";
   application.updateRequiredReason = reason.trim();
   application.updateRequiredBy = "tpo";
+  application.updateRequiredFields = updateFields;
   application.tpoReviewedBy = tpoId;
   application.tpoReviewedAt = new Date();
   await application.save();

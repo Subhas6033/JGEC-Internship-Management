@@ -1,3 +1,6 @@
+import { motion } from "framer-motion";
+import { fadeUp, scaleIn, staggerContainer, viewport } from "../../../../Animations/animations";
+
 const MonthlyApplicationsChart = ({ data = [] }) => {
   const monthlyApplications = Array.isArray(data) && data.length > 0
     ? data
@@ -20,7 +23,7 @@ const MonthlyApplicationsChart = ({ data = [] }) => {
 
   if (!hasData) {
     return (
-      <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+      <motion.div variants={fadeUp} className="rounded-xl border border-border bg-white p-5 shadow-sm">
         <div className="mb-6">
           <h3 className="font-semibold text-ink">Monthly Applications</h3>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -30,7 +33,7 @@ const MonthlyApplicationsChart = ({ data = [] }) => {
         <div className="flex h-56 items-center justify-center">
           <p className="text-sm text-muted-foreground">No application data available</p>
         </div>
-      </div>
+      </motion.div>
     );
   }
 
@@ -40,7 +43,7 @@ const MonthlyApplicationsChart = ({ data = [] }) => {
   );
 
   return (
-    <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+    <motion.div variants={fadeUp} className="rounded-xl border border-border bg-white p-5 shadow-sm">
       <div className="mb-6">
         <h3 className="font-semibold text-ink">Monthly Applications</h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -48,12 +51,13 @@ const MonthlyApplicationsChart = ({ data = [] }) => {
         </p>
       </div>
 
-      <div className="flex h-56 items-end gap-2 overflow-x-auto pb-2 sm:gap-3">
+      <motion.div variants={staggerContainer} className="flex h-56 items-end gap-2 overflow-x-auto pb-2 sm:gap-3">
         {monthlyApplications.map((item) => {
           const height = maxValue > 0 ? ((item.applications || 0) / maxValue) * 100 : 0;
 
           return (
-            <div
+            <motion.div
+              variants={scaleIn}
               key={item.month}
               className="flex h-full min-w-7 flex-1 flex-col items-center justify-end gap-2"
             >
@@ -62,9 +66,13 @@ const MonthlyApplicationsChart = ({ data = [] }) => {
               </span>
 
               <div className="flex h-full w-full items-end">
-                <div
+                <motion.div
+                  initial={{ scaleY: 0 }}
+                  whileInView={{ scaleY: 1 }}
+                  viewport={viewport}
+                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.08 }}
                   className="w-full rounded-t-md bg-blue-500 transition-all duration-300 hover:bg-blue-600"
-                  style={{ height: `${height}%`, minHeight: height > 0 ? '4px' : '0' }}
+                  style={{ height: `${height}%`, minHeight: height > 0 ? '4px' : '0', transformOrigin: "bottom" }}
                   title={`${item.month}: ${item.applications || 0} applications`}
                 />
               </div>
@@ -72,11 +80,11 @@ const MonthlyApplicationsChart = ({ data = [] }) => {
               <span className="text-[10px] text-muted-foreground sm:text-xs">
                 {item.month}
               </span>
-            </div>
+            </motion.div>
           );
         })}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
 

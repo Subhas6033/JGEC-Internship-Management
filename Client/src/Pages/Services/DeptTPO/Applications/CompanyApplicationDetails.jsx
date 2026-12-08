@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { Button, Card, Modal, Toast } from "../../../../Components";
+import ApplicationUpdateFieldSelector from "../../../../Components/Common/ApplicationUpdateFieldSelector";
 import {
   useTpoApplication,
   useAcceptTpoApplication,
@@ -21,6 +22,7 @@ const CompanyApplicationDetails = () => {
   const { applicationId } = useParams();
   const [isSendBackModalOpen, setIsSendBackModalOpen] = useState(false);
   const [sendBackReason, setSendBackReason] = useState("");
+  const [sendBackFields, setSendBackFields] = useState([]);
   const [actionError, setActionError] = useState("");
   const closeToast = useCallback(() => setActionError(""), []);
   const [signatureOpen, setSignatureOpen] = useState(false);
@@ -114,12 +116,14 @@ const CompanyApplicationDetails = () => {
 
   const handleOpenSendBackModal = () => {
     setSendBackReason("");
+    setSendBackFields([]);
     setIsSendBackModalOpen(true);
   };
 
   const handleCloseSendBackModal = () => {
     setIsSendBackModalOpen(false);
     setSendBackReason("");
+    setSendBackFields([]);
   };
 
   const handleAcceptApplication = async () => {
@@ -147,6 +151,7 @@ const CompanyApplicationDetails = () => {
       await sendBackApplication({
         applicationId,
         reason,
+        requestedFields: sendBackFields,
       });
       handleCloseSendBackModal();
       await refetch();
@@ -389,6 +394,10 @@ const CompanyApplicationDetails = () => {
         size="md"
       >
         <div className="space-y-4">
+          <ApplicationUpdateFieldSelector
+            value={sendBackFields}
+            onChange={setSendBackFields}
+          />
           <div>
             <label
               htmlFor="send-back-reason"
@@ -428,7 +437,12 @@ const CompanyApplicationDetails = () => {
               type="button"
               variant="primary"
               size="sm"
-              disabled={!sendBackReason.trim() || isSendingBack || isAccepting}
+              disabled={
+                !sendBackReason.trim() ||
+                !sendBackFields.length ||
+                isSendingBack ||
+                isAccepting
+              }
               onClick={handleSendBack}
             >
               <XCircle size={15} />

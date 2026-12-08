@@ -98,6 +98,7 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
   const {
     semester,
     organisation,
+    newOrganisation,
     organisationsEmployye,
     designation,
     tentativeStartDate,
@@ -129,14 +130,61 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
     throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Organisation is required");
   }
 
-  if (!mongoose.Types.ObjectId.isValid(organisation)) {
-    throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid organisation");
-  }
+  const isNewOrganisation = organisation === "others";
+  let organisationExists = null;
+  let organisationToCreate = null;
+  let organisationId = organisation;
 
-  const organisationExists = await Organisation.findById(organisation);
+  if (isNewOrganisation) {
+    const name = typeof newOrganisation?.organisationName === "string"
+      ? newOrganisation.organisationName.trim()
+      : "";
+    const site = typeof newOrganisation?.organisationSite === "string"
+      ? newOrganisation.organisationSite.trim()
+      : "";
+    const mail = typeof newOrganisation?.organisationMail === "string"
+      ? newOrganisation.organisationMail.trim().toLowerCase()
+      : "";
+    const location = typeof newOrganisation?.organisationLocation === "string"
+      ? newOrganisation.organisationLocation.trim()
+      : "";
 
-  if (!organisationExists) {
-    throw new APIERR(HTTP_STATUS.NOT_FOUND, "Organisation not found");
+    if (!name || name.length > 160) {
+      throw new APIERR(HTTP_STATUS.BAD_REQUEST, "A valid organisation name is required");
+    }
+    if (!/^https?:\/\/\S+\.\S+$/i.test(site) || site.length > 500) {
+      throw new APIERR(HTTP_STATUS.BAD_REQUEST, "A valid organisation website is required");
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) || mail.length > 254) {
+      throw new APIERR(HTTP_STATUS.BAD_REQUEST, "A valid organisation email is required");
+    }
+    if (!location || location.length > 200) {
+      throw new APIERR(HTTP_STATUS.BAD_REQUEST, "A valid organisation location is required");
+    }
+
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    organisationExists = await Organisation.findOne({
+      organisationName: { $regex: `^${escapedName}$`, $options: "i" },
+    });
+    if (organisationExists) {
+      organisationId = organisationExists._id;
+    } else {
+      organisationToCreate = {
+        organisationName: name,
+        organisationSite: site,
+        organisationMail: mail,
+        organisationLocation: location,
+      };
+    }
+  } else {
+    if (!mongoose.Types.ObjectId.isValid(organisation)) {
+      throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid organisation");
+    }
+
+    organisationExists = await Organisation.findById(organisation);
+    if (!organisationExists) {
+      throw new APIERR(HTTP_STATUS.NOT_FOUND, "Organisation not found");
+    }
   }
 
   if (!organisationsEmployye || !organisationsEmployye.trim()) {
@@ -218,13 +266,15 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
     "approved_by_spoc",
   ];
 
-  const existingActiveApplication = await StudentApplication.findOne({
-    student: studentId,
-    organisation,
-    status: {
-      $in: activeStatuses,
-    },
-  });
+  const existingActiveApplication = organisationToCreate
+    ? null
+    : await StudentApplication.findOne({
+        student: studentId,
+        organisation: organisationId,
+        status: {
+          $in: activeStatuses,
+        },
+      });
 
   if (existingActiveApplication) {
     throw new APIERR(
@@ -233,48 +283,32 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
     );
   }
 
-  const updateRequiredApplication = await StudentApplication.findOne({
-    student: studentId,
-    organisation,
-    status: "update_required",
-  });
-
-  let application;
+  const updateRequiredApplication = organisationToCreate
+    ? null
+    : await StudentApplication.findOne({
+        student: studentId,
+        organisation: organisationId,
+        status: "update_required",
+      });
 
   if (updateRequiredApplication) {
-    updateRequiredApplication.semester = parsedSemester;
+    throw new APIERR(
+      HTTP_STATUS.CONFLICT,
+      "This application needs an update. Use the resubmit action on the returned application.",
+    );
+  }
 
-    updateRequiredApplication.organisationsEmployye =
-      organisationsEmployye.trim();
+  if (organisationToCreate) {
+    organisationExists = await Organisation.create(organisationToCreate);
+    organisationId = organisationExists._id;
+  }
 
-    updateRequiredApplication.designation = designation.trim();
-
-    updateRequiredApplication.tentativeStartDate = startDate;
-
-    updateRequiredApplication.tentativeEndDate = endDate;
-
-    updateRequiredApplication.tentativeWorkLocations = cleanedWorkLocations;
-
-    updateRequiredApplication.modeOfInternship = modeOfInternship;
-
-    updateRequiredApplication.internshipType = internshipType;
-
-    updateRequiredApplication.description = description?.trim() || "";
-
-    updateRequiredApplication.status = "submitted";
-
-    updateRequiredApplication.updateRequiredReason = "";
-
-    updateRequiredApplication.updateRequiredBy = null;
-
-    application = await updateRequiredApplication.save();
-  } else {
-    application = await StudentApplication.create({
+  const application = await StudentApplication.create({
       student: studentId,
 
       semester: parsedSemester,
 
-      organisation,
+      organisation: organisationId,
 
       organisationsEmployye: organisationsEmployye.trim(),
 
@@ -297,8 +331,7 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
       updateRequiredReason: "",
 
       updateRequiredBy: null,
-    });
-  }
+  });
 
   await application.populate([
     {
@@ -327,9 +360,7 @@ const submitStudentApplication = asyncHandler(async (req, res) => {
       new APIRES(
         HTTP_STATUS.CREATED,
         application,
-        updateRequiredApplication
-          ? "Student application resubmitted successfully"
-          : "Student application submitted successfully",
+        "Student application submitted successfully",
       ),
     );
 });
@@ -468,6 +499,8 @@ const getMyStudentApplications = asyncHandler(async (req, res) => {
 
       updateRequiredBy: 1,
 
+      updateRequiredFields: 1,
+
       organisation: {
         _id: "$organisation._id",
 
@@ -528,6 +561,11 @@ const getMyStudentApplications = asyncHandler(async (req, res) => {
       application.status === "update_required"
         ? application.updateRequiredBy || null
         : null,
+
+    updateRequiredFields:
+      application.status === "update_required"
+        ? application.updateRequiredFields || []
+        : [],
 
     organisation: application.organisation
       ? {

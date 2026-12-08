@@ -15,6 +15,7 @@ import {
   useCurrentSpoc,
   useSpocLogout,
 } from "../../Services/Queries/spocAuth.queries";
+import { useSpocNotifications } from "../../Services/Queries/spocNotification.queries";
 
 const SPOCNavbar = ({ onMenuClick }) => {
   const navigate = useNavigate();
@@ -22,6 +23,10 @@ const SPOCNavbar = ({ onMenuClick }) => {
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const { data: currentSpoc } = useCurrentSpoc(isAuthenticated);
   const logoutMutation = useSpocLogout();
+  const { data: notifications = [] } = useSpocNotifications();
+  const unreadNotificationCount = notifications.filter(
+    (notification) => notification.status !== "read",
+  ).length;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef(null);
   // Current authenticated SPOC
@@ -115,15 +120,41 @@ const SPOCNavbar = ({ onMenuClick }) => {
           </Button>
         </div>
         {/* Right Side */}
-        <div
-          className="
-            flex shrink-0
-            items-center
-            gap-2
-            sm:gap-3
-          "
-        >
-          {/* Notifications => Future Update */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/spoc/notifications")}
+            aria-label={`Notifications${unreadNotificationCount ? `, ${unreadNotificationCount} unread` : ""}`}
+            className="
+      relative flex size-15 shrink-0
+      items-center justify-center
+      rounded-xl p-0
+      text-ink-muted
+      transition-colors duration-200
+      hover:bg-cream-dark hover:text-ink
+      [&_svg]:size-6
+    "
+          >
+            <Bell strokeWidth={1.8} />
+
+            {unreadNotificationCount > 0 && (
+              <span
+                className="
+          absolute -right-1 -top-1
+          flex h-5 min-w-5
+          items-center justify-center
+          rounded-full bg-red-600
+          px-1.5 text-[10px]
+          font-semibold leading-none
+          text-white
+          ring-2 ring-cream
+        "
+              >
+                {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+              </span>
+            )}
+          </Button>
 
           {/* Profile Sections */}
           <div

@@ -57,7 +57,7 @@ const acceptTpoApplication = (applicationId) => {
 };
 
 // Send back the appliactions
-const sendBackTpoApplication = (applicationId, reason) => {
+const sendBackTpoApplication = (applicationId, reason, requestedFields = []) => {
   if (!applicationId) {
     throw new Error("Application ID is required");
   }
@@ -68,6 +68,7 @@ const sendBackTpoApplication = (applicationId, reason) => {
 
   return apiClient.post(`/applications/tpo/${applicationId}/send-back`, {
     reason: reason.trim(),
+    requestedFields,
   });
 };
 
