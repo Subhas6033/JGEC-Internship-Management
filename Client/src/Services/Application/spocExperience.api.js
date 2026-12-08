@@ -19,3 +19,11 @@ export const getSpocExperienceCertificatePdf = (
     },
   });
 };
+
+export const getSpocInterviewCertificatePdf = (certificateId) => {
+  if (!certificateId) throw new Error("Certificate ID is required");
+  return apiClient.get(
+    `/spoc/experience-certificates/${certificateId}/interview-pdf`,
+    { responseType: "blob" },
+  );
+};

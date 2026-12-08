@@ -61,6 +61,12 @@ const internshipExperienceSchema = new mongoose.Schema(
         default: "application/pdf",
       },
     },
+    interviewCertificate: {
+      driveFileId: { type: String, default: null },
+      fileName: { type: String, default: null },
+      fileSize: { type: Number, default: null },
+      mimeType: { type: String, default: "application/pdf" },
+    },
     experienceDriveFileId: {
       type: String,
       default: null,

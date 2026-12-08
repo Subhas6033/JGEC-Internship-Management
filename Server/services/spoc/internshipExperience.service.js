@@ -63,6 +63,11 @@ export const getSpocExperienceCertificates = async ({ department }) => {
         fileSize: record.experienceLetter.fileSize,
         mimeType: record.experienceLetter.mimeType,
       },
+      interviewCertificate: {
+        fileName: record.interviewCertificate?.fileName,
+        fileSize: record.interviewCertificate?.fileSize,
+        mimeType: record.interviewCertificate?.mimeType,
+      },
     }));
 };
 
@@ -126,5 +131,44 @@ export const getSpocExperienceCertificatePdf = async ({
   return {
     pdfBuffer,
     fileName: letter.fileName || "Experience-Certificate.pdf",
+  };
+};
+
+export const getSpocInterviewCertificatePdf = async ({
+  certificateId,
+  department,
+}) => {
+  if (!mongoose.Types.ObjectId.isValid(certificateId)) {
+    throw new APIERR(400, "Invalid certificate ID");
+  }
+  if (!department) {
+    throw new APIERR(403, "SPOC department is not configured");
+  }
+  const experience = await populateExperience(
+    InternshipExperience.findById(certificateId),
+  ).lean();
+  if (!experience) throw new APIERR(404, "Experience certificate not found");
+  if (
+    !experience.student ||
+    String(experience.student.department).toUpperCase() !==
+      String(department).toUpperCase()
+  ) {
+    throw new APIERR(403, "You are not authorized to access this certificate");
+  }
+  const certificate = experience.interviewCertificate;
+  if (!certificate?.driveFileId) {
+    throw new APIERR(404, "Interview experience certificate PDF not found");
+  }
+  const pdfBuffer = await downloadNocPdf(certificate.driveFileId);
+  if (
+    !Buffer.isBuffer(pdfBuffer) ||
+    !pdfBuffer.length ||
+    pdfBuffer.subarray(0, 5).toString() !== "%PDF-"
+  ) {
+    throw new APIERR(500, "Invalid interview experience certificate PDF");
+  }
+  return {
+    pdfBuffer,
+    fileName: certificate.fileName || "Interview-Experience-Certificate.pdf",
   };
 };

@@ -88,7 +88,7 @@ const InternshipExperienceCard = ({ application, onSubmit }) => {
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <FileUp size={16} className="shrink-0" />
 
-          <span>Experience report and PDF letter required</span>
+          <span>Experience report and two PDF certificates required</span>
         </div>
 
         <Button

@@ -12,7 +12,10 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Modal, Button, Card } from "../../../../Components";
-import { getSpocExperienceCertificatePdf } from "../../../../Services/Application/spocExperience.api";
+import {
+  getSpocExperienceCertificatePdf,
+  getSpocInterviewCertificatePdf,
+} from "../../../../Services/Application/spocExperience.api";
 
 const formatDate = (value) => {
   if (!value) return "—";
@@ -55,6 +58,9 @@ const CertificateDetails = ({
   const [pdfUrl, setPdfUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [interviewPdfUrl, setInterviewPdfUrl] = useState("");
+  const [interviewLoading, setInterviewLoading] = useState(false);
+  const [interviewError, setInterviewError] = useState("");
   const certificateId = certificate?._id;
 
   useEffect(() => {
@@ -100,6 +106,38 @@ const CertificateDetails = ({
       }
     };
   }, [open, certificateId]);
+
+  useEffect(() => {
+    if (!open || !certificateId || !certificate?.interviewCertificate?.fileName) {
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = "";
+    const loadPdf = async () => {
+      setInterviewLoading(true);
+      setInterviewError("");
+      setInterviewPdfUrl("");
+      try {
+        const response = await getSpocInterviewCertificatePdf(certificateId);
+        const blob = response?.data instanceof Blob ? response.data : response;
+        if (!(blob instanceof Blob) || !blob.size) {
+          throw new Error("Interview experience certificate is not available");
+        }
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+        setInterviewPdfUrl(objectUrl);
+      } catch (loadError) {
+        if (!cancelled) setInterviewError(loadError.message || "Failed to load PDF");
+      } finally {
+        if (!cancelled) setInterviewLoading(false);
+      }
+    };
+    loadPdf();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [open, certificateId, certificate?.interviewCertificate?.fileName]);
 
   if (!certificate) return null;
 
@@ -319,6 +357,41 @@ const CertificateDetails = ({
               )}
             </Card.Content>
           </Card>
+
+          {certificate.interviewCertificate?.fileName && (
+            <Card className="min-w-0 lg:col-start-2">
+              <Card.Header>
+                <Card.Title>Interview Experience Certificate</Card.Title>
+                <Card.Description className="break-all">
+                  {certificate.interviewCertificate.fileName}
+                </Card.Description>
+              </Card.Header>
+              <Card.Content>
+                {interviewLoading ? (
+                  <div className="flex min-h-72 items-center justify-center gap-3 rounded-lg bg-cream-soft">
+                    <LoaderCircle size={26} className="animate-spin text-brand-600" />
+                    <p className="text-sm text-ink-muted">Loading certificate...</p>
+                  </div>
+                ) : interviewError ? (
+                  <div className="flex min-h-72 items-center justify-center gap-3 rounded-lg bg-red-50 p-4 text-center">
+                    <AlertCircle size={24} className="text-red-500" />
+                    <p className="text-sm text-red-600">{interviewError}</p>
+                  </div>
+                ) : interviewPdfUrl ? (
+                  <>
+                    <div className="mb-3 flex justify-end">
+                      <a href={interviewPdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
+                        Open in new tab <ExternalLink size={14} />
+                      </a>
+                    </div>
+                    <iframe src={interviewPdfUrl} title="Interview experience certificate PDF" className="h-[55vh] min-h-72 w-full rounded-lg border border-border" />
+                  </>
+                ) : (
+                  <div className="flex min-h-72 items-center justify-center text-sm text-ink-muted">Certificate preview unavailable</div>
+                )}
+              </Card.Content>
+            </Card>
+          )}
         </div>
       </div>
     </Modal>
