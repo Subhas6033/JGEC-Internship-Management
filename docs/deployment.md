@@ -1,153 +1,130 @@
-# Deployment and Setup
+# Deployment and local setup
 
-## Environment Variables
+This guide reflects the current Node/Express server and Vite client. There are no Docker, Compose, or checked-in deployment platform manifests in the repository. Adapt the commands to the hosting platform while preserving the environment and build requirements below.
 
-**Required (.env):**
-```
-NODE_ENV=development|production
-PORT=5000
+## Requirements
 
-# MongoDB
-MONGODB_URI=mongodb://localhost:27017/jgec_internship
+- Node.js and npm. The root manifest declares Node `>=18`; use a Node release supported by the installed Vite version as well.
+- MongoDB reachable from the server.
+- Environment configuration for the integrations loaded by server modules. In particular, Cloudinary and Google Drive credentials are required by their current server modules, and email configuration is needed for OTP email delivery.
 
-# JWT
-ACCESS_TOKEN_SECRET=<random-secret>
-ACCESS_TOKEN_EXPIRY=15m
-ACCESS_TOKEN_ISSUER=jgec
-ACCESS_TOKEN_AUDIENCE=jgec-students
+## Environment files
 
-# Email (SMTP)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=<email>
-SMTP_PASS=<app-password>
-MAIL_FROM=<email>
+The server loads `Server/.env` from `Server/index.js` through `dotenv/config`. The Vite client reads `Client/.env` at build/development time. Never paste actual credentials into docs, commit `.env` files, or expose server secrets through `VITE_*` variables.
 
-# College Email Domains
-COLLEGE_MAILS=["@jgec.ac.in","@gmail.com"]
+### Server variables
 
-# Frontend
+| Variable | Use | Notes |
+|---|---|---|
+| `PORT` | API listener port | Required by `Server/index.js`; no default is set there. |
+| `NODE_ENV` | Environment mode | `production` selects `MONGO_PROD_URL`; other values select `MONGO_TEST_URL`. Also controls cookie and logo URL behavior. |
+| `MONGO_PROD_URL` | Production MongoDB connection string | Used when `NODE_ENV=production`. |
+| `MONGO_TEST_URL` | Non-production MongoDB connection string | Used otherwise. |
+| `CORS_ORIGIN` | Allowed browser origin | Required by `Server/app.js`; configure the exact client origin. |
+| `ACCESS_TOKEN_SECRET` | JWT signing and verification | Keep private and use a strong random value. |
+| `ACCESS_TOKEN_EXPIRY` | JWT lifetime | Defaults to `15m` in token utility. |
+| `ACCESS_TOKEN_ISSUER`, `ACCESS_TOKEN_AUDIENCE` | Optional JWT claims/validation | Set consistently for token creation and verification. |
+| `REFRESH_TOKEN_EXPIRY_DAYS` | Refresh-session lifetime | Session service fallback is 7 days. |
+| `REFRESH_TOKEN_GRACE_SECONDS` | Refresh rotation grace period | Session service fallback is 10 seconds. |
+| `REFRESH_ROTATION_MIN_INTERVAL_SECONDS` | Minimum interval between rotations | Optional; fallback is 0. |
+| `OTP_SECRET` | HMAC key for login OTP hashes | OTP service requires at least 32 characters. Keep private. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | SMTP connection for email | Mail is treated as configured only when host, user, and password are present. |
+| `SMTP_SECURE`, `MAIL_FROM` | SMTP TLS behavior and sender | `MAIL_FROM` falls back to `SMTP_USER`. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Signature/document uploads | The Cloudinary uploader validates these credentials. Keep the API secret private. |
+| `CLOUDINARY_FOLDER` | Cloudinary folder prefix | Defaults to `jgec-internship`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_REFRESH_TOKEN` | Google Drive OAuth | Required by the current NOC storage module. Keep credentials private. |
+| `GOOGLE_NOC_ROOT_FOLDER_ID` | Root folder for NOC storage | Required for NOC Drive operations. |
+| `COLLEGE_MAILS` | Allowed email-domain configuration | Parsed as a JSON array by user models. Example shape: `["@example.edu"]`. |
+| `TPO_ID`, `SPOC_ID`, `ADMIN_REGISTRATION_KEY` | Staff registration gates | Required for the corresponding registration path. Never publish their values. |
+| `DEV_URL`, `PRODUCTION_URL` | Frontend links in password-reset messages | Set to the appropriate client origin per environment. |
+| `DEV_SERVER_PUBLIC_URL`, `PROD_SERVER_PUBLIC_URL` | Public server base URLs in NOC templates | Set to the corresponding server origin. |
+| `NOC_COLLEGE_LOGO_PATH`, `NOC_GOVT_LOGO_PATH` | Optional logo locations for NOC output | The template has local public-file fallbacks. |
+
+### Client variable
+
+| Variable | Use | Default |
+|---|---|---|
+| `VITE_API_BASE_URL` | API base URL used by Axios | `http://localhost:5850/api/v1` |
+
+Vite embeds `VITE_*` values in browser assets. Do not put credentials or private keys in them.
+
+### Example templates
+
+Use placeholders in local templates and replace them only in your private environment:
+
+```dotenv
+# Server/.env (example shape only)
+NODE_ENV=development
+PORT=5850
 CORS_ORIGIN=http://localhost:5173
-
-# Cloudinary
+MONGO_TEST_URL=<private-mongodb-uri>
+ACCESS_TOKEN_SECRET=<private-random-secret>
+OTP_SECRET=<private-random-secret-at-least-32-characters>
+SMTP_HOST=<smtp-host>
+SMTP_PORT=587
+SMTP_USER=<smtp-user>
+SMTP_PASS=<private-smtp-password>
 CLOUDINARY_CLOUD_NAME=<cloud-name>
-CLOUDINARY_API_KEY=<api-key>
-CLOUDINARY_API_SECRET=<api-secret>
-
-# Google Drive
-GOOGLE_CLIENT_ID=<client-id>
-GOOGLE_CLIENT_SECRET=<client-secret>
-GOOGLE_REFRESH_TOKEN=<refresh-token>
-
-# TPO ID (for registration)
-TPO_ID=TPO2024
+CLOUDINARY_API_KEY=<private-api-key>
+CLOUDINARY_API_SECRET=<private-api-secret>
+GOOGLE_CLIENT_ID=<oauth-client-id>
+GOOGLE_CLIENT_SECRET=<private-oauth-client-secret>
+GOOGLE_REDIRECT_URI=<registered-oauth-redirect-uri>
+GOOGLE_REFRESH_TOKEN=<private-refresh-token>
+GOOGLE_NOC_ROOT_FOLDER_ID=<drive-folder-id>
 ```
 
-## Local Installation
+```dotenv
+# Client/.env
+VITE_API_BASE_URL=http://localhost:5850/api/v1
+```
+
+Do not save the literal placeholders above as working credentials. The checked-in `.env` files are intentionally not reproduced in this document.
+
+## Install and run locally
+
+From the repository root, install each package set using its lockfile:
 
 ```bash
-# Backend
 cd Server
-npm install
-npm run dev  # or node index.js
-
-# Frontend (in separate terminal)
-cd Client
-npm install
+npm ci
 npm run dev
 ```
 
-## Deployment Recommendations
+In a second terminal:
 
-| Component | Recommendation |
-|-----------|----------------|
-| **Hosting** | Render, Railway, or AWS EC2 |
-| **Database** | MongoDB Atlas (production) |
-| **Domain** | Custom domain with HTTPS |
-| **Health Check** | `/api/v1/health` endpoint |
-| **Logging** | PM2 + Winston logger |
-| **Backups** | MongoDB Atlas automated backups |
-
-## Health Check Endpoint
-
-**Status:** Not yet implemented (placeholder in `Server/services/health/`)
-
-**Planned Response:**
-```json
-{
-  "statusCode": 200,
-  "status": "healthy",
-  "database": "connected",
-  "timestamp": "2026-11-05T17:00:00Z"
-}
+```bash
+cd Client
+npm ci
+npm run dev
 ```
 
-## Third-Party Service Configuration
+The client Vite configuration and local environment determine the browser URL. Ensure `CORS_ORIGIN` matches the actual origin and `VITE_API_BASE_URL` points to the server's `/api/v1` base.
 
-### Cloudinary
+## Production deployment
 
-| Function | Description |
-|----------|-------------|
-| **Signature Upload** | Student signatures uploaded to `jgec-internship/students/signatures/` with `removeSignatureBackground: true` |
-| **Resume Upload** | Student resumes stored in Cloudinary (pending implementation) |
-| **Image Processing** | Automatic background removal, format conversion to WebP |
+1. Build the client with `cd Client && npm ci && npm run build`.
+2. Serve the generated `Client/dist` directory from the chosen static host or web server, with SPA fallback to `index.html` for client-side routes.
+3. Configure the API host with production `NODE_ENV`, `PORT`, `CORS_ORIGIN`, `MONGO_PROD_URL`, and all required integration variables through the hosting provider's secret manager.
+4. Set `VITE_API_BASE_URL` to the public API `/api/v1` URL at client build time.
+5. Serve both client and API over HTTPS. Configure `CORS_ORIGIN` to the exact trusted client origin.
+6. Ensure Google Drive permissions allow the configured OAuth identity to access the NOC folder. Validate Cloudinary, SMTP, email redirect links, and NOC logo paths in the deployment environment.
+7. Back up MongoDB and define retention, monitoring, and recovery procedures for the selected host.
 
-### Google Drive
+The server applies Helmet, disables `x-powered-by`, allows credentialed CORS from `CORS_ORIGIN`, and parses JSON/URL-encoded request bodies with a 100 KB limit. The default root route is a welcome response, not a comprehensive readiness check.
 
-| Function | Description |
-|----------|-------------|
-| **NOC Storage** | Generated NOC PDFs stored in Google Drive |
-| **OAuth2 Flow** | Service account authentication with `googleapis` package |
-| **File ID Reference** | NOC records store `driveFileId` instead of local path |
-| **File Naming** | Format: `NOC-<referenceNumber>.pdf` |
+## Upload behavior
 
-### Mail Service (Nodemailer)
+- Registration signature upload accepts JPEG/JPG, PNG, or WebP and is limited to 100 KB.
+- Shared document upload middleware accepts PNG/JPEG/WebP, PDF, DOC, or DOCX up to 5 MB.
+- Internship experience-letter upload accepts PDF up to 5 MB.
+- Uploaded files are held in memory by Multer before being processed/stored by their service. Configure memory and request limits appropriately for the host.
 
-| Function | Description |
-|----------|-------------|
-| **SMTP Configuration** | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` |
-| **Concurrency** | 5 emails concurrently via `sendBulkMail` |
-| **NOC Email** | Sends with PDF attachment, HTML/text templates |
-| **Notification Emails** | Status change notifications (no attachment) |
+## Related manifests and scripts
 
-### PDF Generation (PDFKit)
+- Root Jest configuration and tests: `package.json`, `jest.config.js`, `test/`
+- Client: `Client/package.json` (`dev`, `build`, `lint`, `preview`)
+- Server: `Server/package.json` (`dev`)
+- Browser E2E tests: `Client/tests/e2e/` and `Client/playwright.config.js`
 
-| Function | Description |
-|----------|-------------|
-| **Template** | `Server/template/noc.template.js` |
-| **Content** | Student details, organisation details, internship dates, signatories (TPO + SPOC) |
-| **Format** | A4 PDF with college header, signature lines |
-
-## Security Headers and CORS
-
-```javascript
-app.use(helmet()); // Default security headers
-app.disable("x-powered-by");
-```
-
-| Setting | Value |
-|---------|-------|
-| `origin` | `CORS_ORIGIN` env variable |
-| `credentials` | `true` (for cookies) |
-
-## Token and Session Configuration
-
-### Token Configuration
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| **Access Token Secret** | `ACCESS_TOKEN_SECRET` env | JWT signing secret |
-| **Access Token Expiry** | `ACCESS_TOKEN_EXPIRY` env | Token lifetime (e.g., 15m) |
-| **Refresh Token Expiry** | Configured in session | Longer lifetime (e.g., 7d) |
-| **Cookie Name** | `refresh:<userModel>` | Dynamic per role (Student, TPO, SPOC, Admin) |
-| **SameSite** | `Lax` | CSRF protection |
-| **Secure** | `true` in production | HTTPS only |
-
-### Session Management
-
-| Feature | Description |
-|---------|-------------|
-| **Refresh Session Rotation** | Each refresh token usage generates a new one and revokes the old |
-| **Family ID** | All refresh tokens from same browser/device share a familyId |
-| **Revocation** | Logout revokes current session; login revokes all previous sessions |
-| **Expiration** | Sessions auto-expire after configured duration (TTL on MongoDB index) |
+The Server package currently declares its Jest commands as comment-named script keys, so use the root test scripts for Jest. The Client package currently has no `test` script for Playwright.
