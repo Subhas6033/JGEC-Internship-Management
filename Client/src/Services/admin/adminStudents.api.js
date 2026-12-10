@@ -4,10 +4,7 @@ const BASE_URL = "/admin/student-management";
 
 export const getAdminStudents = async (params = {}) => {
   const response = await apiClient.get(BASE_URL, { params });
-
   const body = response.data;
-
-  console.log("Admin students API response:", body);
 
   // Handle the API response wrapper.
   const result = body?.data ?? body;

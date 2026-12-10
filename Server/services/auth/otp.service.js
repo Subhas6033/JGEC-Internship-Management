@@ -252,7 +252,7 @@ const resendLoginOTP = async ({ challengeId, userModel }) => {
       },
     },
     {
-      new: true,
+      returnDocument: "after",
     },
   );
 
@@ -365,7 +365,7 @@ const verifyLoginOTP = async ({ challengeId, otp, userModel, req }) => {
         },
       },
       {
-        new: true,
+        returnDocument: "after",
       },
     );
 
@@ -413,7 +413,7 @@ const verifyLoginOTP = async ({ challengeId, otp, userModel, req }) => {
       },
     },
     {
-      new: true,
+      returnDocument: "after",
     },
   );
 

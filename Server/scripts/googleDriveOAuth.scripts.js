@@ -5,16 +5,20 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-
-// Load Server/.env explicitly.
 dotenv.config({
   path: resolve(__dirname, "../.env"),
 });
 
+const isProd = process.env.NODE_ENV === "production";
+
 const app = express();
-const PORT = 5850;
-const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const PORT = process.env.PORT;
+const CLIENT_ID = isProd
+  ? process.env.PROD_GOOGLE_CLIENT_ID
+  : process.env.DEV_GOOGLE_CLIENT_ID;
+const CLIENT_SECRET = isProd
+  ? process.env.PROD_GOOGLE_CLIENT_SECRET
+  : process.env.DEV_GOOGLE_CLIENT_SECRET;
 const REDIRECT_URI = "http://localhost:5850/api/v1/google-drive/oauth/callback";
 const SCOPES = ["https://www.googleapis.com/auth/drive"];
 

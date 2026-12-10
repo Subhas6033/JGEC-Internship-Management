@@ -214,7 +214,7 @@ const resetUserPassword = async ({ token, newPassword }) => {
       },
     },
     {
-      new: true,
+      returnDocument: "after",
     },
   );
 

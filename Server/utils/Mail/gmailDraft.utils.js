@@ -16,6 +16,8 @@ const getRequiredEnv = (name) => {
   return value;
 };
 
+const isProd = process.env.NODE_ENV === "production";
+
 // Get the OAuth token belonging to the actual SPOC.
 const getSpocRefreshToken = (spocEmail) => {
   const email = normalizeEmail(spocEmail);
@@ -23,7 +25,11 @@ const getSpocRefreshToken = (spocEmail) => {
   let tokenMap;
 
   try {
-    tokenMap = JSON.parse(process.env.SPOC_GMAIL_REFRESH_TOKENS || "{}");
+    tokenMap = JSON.parse(
+      isProd
+        ? process.env.PROD_SPOC_GMAIL_REFRESH_TOKENS
+        : process.env.DEV_SPOC_GMAIL_REFRESH_TOKENS || "{}",
+    );
   } catch {
     throw new Error("Invalid SPOC_GMAIL_REFRESH_TOKENS configuration");
   }
@@ -40,8 +46,10 @@ const getSpocRefreshToken = (spocEmail) => {
 // Create Gmail API client.
 const getSpocGmailClient = (spocEmail) => {
   const oauth2Client = new google.auth.OAuth2(
-    getRequiredEnv("GOOGLE_CLIENT_ID"),
-    getRequiredEnv("GOOGLE_CLIENT_SECRET"),
+    getRequiredEnv(isProd ? "PROD_GOOGLE_CLIENT_ID" : "DEV_GOOGLE_CLIENT_ID"),
+    getRequiredEnv(
+      isProd ? "PROD_GOOGLE_CLIENT_SECRET" : "DEV_GOOGLE_CLIENT_SECRET",
+    ),
     getRequiredEnv("GOOGLE_REDIRECT_URI"),
   );
 

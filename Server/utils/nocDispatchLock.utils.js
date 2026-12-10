@@ -31,7 +31,7 @@ export const acquireNocDispatchLock = async (noc) => {
       },
     },
     {
-      new: true,
+      returnDocument: "after",
     },
   );
 

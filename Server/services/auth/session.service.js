@@ -215,24 +215,17 @@ const rotateUserSession = async (
       {
         $set: {
           previousTokenHash: session.tokenHash,
-
           previousTokenValidUntil,
-
           tokenHash: newTokenHash,
-
           lastUsedAt: now,
-
           lastRotatedAt: now,
-
           replacedBy: newTokenHash,
-
           userAgent: req?.headers?.["user-agent"] || "",
-
           ipAddress: req?.ip || req?.headers?.["x-forwarded-for"] || "",
         },
       },
       {
-        new: true,
+        returnDocument: "after",
       },
     );
 

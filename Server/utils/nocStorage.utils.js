@@ -16,15 +16,21 @@ function getRequiredEnv(name) {
   return value;
 }
 
+const isProd = process.env.NODE_ENV === "production";
+
 // Drive auth
 const oauth2Client = new google.auth.OAuth2(
-  getRequiredEnv("GOOGLE_CLIENT_ID"),
-  getRequiredEnv("GOOGLE_CLIENT_SECRET"),
+  getRequiredEnv(isProd ? "PROD_GOOGLE_CLIENT_ID" : "DEV_GOOGLE_CLIENT_ID"),
+  getRequiredEnv(
+    isProd ? "PROD_GOOGLE_CLIENT_SECRET" : "DEV_GOOGLE_CLIENT_SECRET",
+  ),
   getRequiredEnv("GOOGLE_REDIRECT_URI"),
 );
 
 oauth2Client.setCredentials({
-  refresh_token: getRequiredEnv("GOOGLE_REFRESH_TOKEN"),
+  refresh_token: getRequiredEnv(
+    isProd ? "PROD_GOOGLE_REFRESH_TOKEN" : "DEV_GOOGLE_REFRESH_TOKEN",
+  ),
 });
 
 const drive = google.drive({
@@ -32,7 +38,10 @@ const drive = google.drive({
   auth: oauth2Client,
 });
 
-const getRootFolderId = () => getRequiredEnv("GOOGLE_NOC_ROOT_FOLDER_ID");
+const getRootFolderId = () =>
+  getRequiredEnv(
+    isProd ? "PROD_GOOGLE_NOC_ROOT_FOLDER_ID" : "DEV_GOOGLE_NOC_ROOT_FOLDER_ID",
+  );
 
 // Sanitize department code
 const sanitizeDepartment = (department) => {

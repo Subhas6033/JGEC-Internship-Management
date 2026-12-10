@@ -387,7 +387,7 @@ const InternshipExperienceModal = ({
           {/* Experience Letter */}
           <div className="space-y-1.5">
             <label htmlFor="experience-letter" className={labelClassName}>
-              Internship Certificate
+              Internship Experience Certificate
               <span className="ml-1 text-red-500">*</span>
             </label>
 
@@ -417,7 +417,7 @@ const InternshipExperienceModal = ({
 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold leading-5 text-foreground">
-                  Upload internship certificate
+                  Upload internship experience certificate
                 </p>
 
                 <p className="text-xs text-muted-foreground">
@@ -494,7 +494,7 @@ const InternshipExperienceModal = ({
                 htmlFor="interview-experience-certificate"
                 className={labelClassName}
               >
-                Interview Experience Certificate
+                Internship Report Certificate
                 <span className="ml-1 text-red-500">*</span>
               </label>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -547,7 +547,7 @@ const InternshipExperienceModal = ({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground">
-                  Upload interview experience certificate
+                  Upload internship report certificate
                 </p>
                 <p className="text-xs text-muted-foreground">
                   PDF format only · Maximum 5 MB

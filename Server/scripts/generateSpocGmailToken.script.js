@@ -23,9 +23,15 @@ const getRequiredEnv = (name) => {
   return value;
 };
 
+const isProd = process.env.NODE_ENV === "production";
+
 // OAuth configuration
-const CLIENT_ID = getRequiredEnv("GOOGLE_CLIENT_ID");
-const CLIENT_SECRET = getRequiredEnv("GOOGLE_CLIENT_SECRET");
+const CLIENT_ID = getRequiredEnv(
+  isProd ? "PROD_GOOGLE_CLIENT_ID" : "DEV_GOOGLE_CLIENT_ID",
+);
+const CLIENT_SECRET = getRequiredEnv(
+  isProd ? "PROD_GOOGLE_CLIENT_SECRET" : "DEV_GOOGLE_CLIENT_SECRET",
+);
 const HOST = "127.0.0.1";
 const PORT = 5050;
 const REDIRECT_URI = `http://${HOST}:${PORT}/oauth2callback`;

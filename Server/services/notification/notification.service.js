@@ -395,7 +395,7 @@ export const markNotificationRead = async ({
   const notification = await Notification.findOneAndUpdate(
     { _id: notificationId, recipient, recipientRole: role },
     { $set: { status: "read", readAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!notification) {

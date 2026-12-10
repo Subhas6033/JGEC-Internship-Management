@@ -432,7 +432,7 @@ export const approveAndSendNOC = async (applicationId, adminId) => {
             },
           },
           {
-            new: true,
+            returnDocument: "after",
             runValidators: true,
             session,
           },

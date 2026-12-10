@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { deleteNocPdf } from "./nocStorage.utils.js";
 
 const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
-
+const isProd = process.env.NODE_ENV === "production";
 const getRequiredEnv = (name) => {
   const value = process.env[name]?.trim();
 
@@ -16,13 +16,17 @@ const getRequiredEnv = (name) => {
 
 const getDrive = () => {
   const oauth2Client = new google.auth.OAuth2(
-    getRequiredEnv("GOOGLE_CLIENT_ID"),
-    getRequiredEnv("GOOGLE_CLIENT_SECRET"),
+    getRequiredEnv(isProd ? "PROD_GOOGLE_CLIENT_ID" : "DEV_GOOGLE_CLIENT_ID"),
+    getRequiredEnv(
+      isProd ? "PROD_GOOGLE_CLIENT_SECRET" : "DEV_GOOGLE_CLIENT_SECRET",
+    ),
     getRequiredEnv("GOOGLE_REDIRECT_URI"),
   );
 
   oauth2Client.setCredentials({
-    refresh_token: getRequiredEnv("GOOGLE_REFRESH_TOKEN"),
+    refresh_token: getRequiredEnv(
+      isProd ? "PROD_GOOGLE_REFRESH_TOKEN" : "DEV_GOOGLE_REFRESH_TOKEN",
+    ),
   });
 
   return google.drive({
@@ -32,7 +36,11 @@ const getDrive = () => {
 };
 
 const getRootFolderId = () =>
-  getRequiredEnv("GOOGLE_EXPERIENCE_ROOT_FOLDER_ID");
+  getRequiredEnv(
+    isProd
+      ? "PROD_GOOGLE_EXPERIENCE_ROOT_FOLDER_ID"
+      : "DEV_GOOGLE_EXPERIENCE_ROOT_FOLDER_ID",
+  );
 
 const sanitizeFolderName = (value) => {
   const name = String(value ?? "")

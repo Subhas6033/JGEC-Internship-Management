@@ -14,7 +14,7 @@ const updateAdminLastLogin = async (adminId) =>
   Admin.findByIdAndUpdate(
     adminId,
     { $set: { lastLoginAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   ).select("-password -__v");
 
 export { findAdminByEmail, findAdminById, createAdmin, updateAdminLastLogin };

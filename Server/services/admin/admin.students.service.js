@@ -50,7 +50,7 @@ const updateStudent = async (studentId, updateData) => {
     studentId,
     { $set: filteredData },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
       context: "query",
     },

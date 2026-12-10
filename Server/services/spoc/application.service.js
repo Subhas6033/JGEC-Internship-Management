@@ -485,7 +485,7 @@ const createNocReference = async ({ department, session }) => {
       },
     },
     {
-      new: true,
+      returnDocument: "after",
       upsert: true,
       session,
       setDefaultsOnInsert: true,
@@ -908,7 +908,10 @@ export const resubmitApplication = async ({
     if (field === "tentativeStartDate" || field === "tentativeEndDate") {
       const date = new Date(value);
       if (!value || Number.isNaN(date.getTime())) {
-        throw new APIERR(HTTP_STATUS.BAD_REQUEST, `A valid ${field} is required`);
+        throw new APIERR(
+          HTTP_STATUS.BAD_REQUEST,
+          `A valid ${field} is required`,
+        );
       }
       nextValues[field] = date;
     } else if (field === "tentativeWorkLocations") {
@@ -929,7 +932,11 @@ export const resubmitApplication = async ({
       }
       nextValues[field] = cleanedLocations;
     } else if (field === "organisationsEmployye" || field === "designation") {
-      if (typeof value !== "string" || !value.trim() || value.trim().length > 200) {
+      if (
+        typeof value !== "string" ||
+        !value.trim() ||
+        value.trim().length > 200
+      ) {
         throw new APIERR(
           HTTP_STATUS.BAD_REQUEST,
           `${field} must contain between 1 and 200 characters`,
@@ -942,14 +949,17 @@ export const resubmitApplication = async ({
       }
       nextValues[field] = value;
     } else if (field === "internshipType") {
-      if (!["summer", "winter", "semester", "fulltime", "others"].includes(value)) {
+      if (
+        !["summer", "winter", "semester", "fulltime", "others"].includes(value)
+      ) {
         throw new APIERR(HTTP_STATUS.BAD_REQUEST, "Invalid internship type");
       }
       nextValues[field] = value;
     }
   }
 
-  const nextStart = nextValues.tentativeStartDate || application.tentativeStartDate;
+  const nextStart =
+    nextValues.tentativeStartDate || application.tentativeStartDate;
   const nextEnd = nextValues.tentativeEndDate || application.tentativeEndDate;
   if (nextEnd < nextStart) {
     throw new APIERR(
@@ -983,7 +993,7 @@ export const resubmitApplication = async ({
         spocReviewedAt: null,
       },
     },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!resubmittedApplication) {
     throw new APIERR(

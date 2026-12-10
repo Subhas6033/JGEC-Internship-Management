@@ -4,22 +4,34 @@ import { nocMailTemplate } from "../../template/noc.template.js";
 const DEFAULT_CONCURRENCY = 5;
 let transporter = null;
 
+const isProd = process.env.NODE_ENV === "production";
+const devSMTPPort = Number(process.env.DEV_SMTP_PORT);
+const devSMTPHost = process.env.DEV_SMTP_HOST;
+const devSMTPUser = process.env.DEV_SMTP_USER;
+const devSMTPPass = process.env.DEV_SMTP_PASS;
+const prodSMTPPort = Number(process.env.PROD_SMTP_PORT);
+const prodSMTPHost = process.env.PROD_SMTP_HOST;
+const prodSMTPUser = process.env.PRDO_SMTP_USER;
+const prodSMTPPass = process.env.PRDO_SMTP_PASS;
+
 // Check the SMTP Config
 export const isMailConfigured = () =>
   Boolean(
-    process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS,
+    isProd
+      ? prodSMTPHost && prodSMTPUser && prodSMTPPass
+      : devSMTPHost && devSMTPUser && devSMTPPass,
   );
 
 // Create and reuse mail transporter
 const getTransporter = () => {
   if (!transporter) {
     transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
+      host: isProd ? prodSMTPHost : devSMTPHost,
+      port: isProd ? prodSMTPPort : devSMTPPort || 587,
       secure: String(process.env.SMTP_SECURE).toLowerCase() === "true",
       auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
+        user: isProd ? prodSMTPUser : devSMTPUser,
+        pass: isProd ? prodSMTPPass : devSMTPPass,
       },
       family: 4,
       pool: true,

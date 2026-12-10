@@ -86,7 +86,7 @@ export const updateMyProfile = asyncHandler(async (req, res) => {
   const spoc = await SPOC.findByIdAndUpdate(
     getSpocId(req),
     { $set: updates },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   ).select(SAFE_FIELDS);
 
   if (!spoc) {
@@ -191,7 +191,7 @@ export const updateMySignature = asyncHandler(async (req, res) => {
   const spoc = await SPOC.findByIdAndUpdate(
     current._id,
     { $set: { signature: upload.secure_url } },
-    { new: true },
+    { returnDocument: "after" },
   ).select(SAFE_FIELDS);
 
   return res

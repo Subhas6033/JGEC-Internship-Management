@@ -49,10 +49,10 @@ const section = (title) => console.log(`\n=== ${title} ===`);
 const run = async () => {
   section("Config");
   console.log("Recipient :", RECIPIENT);
-  console.log("SMTP_HOST :", process.env.SMTP_HOST || "(missing)");
+  console.log("SMTP_HOST :", process.env.DEV_SMTP_HOST || "(missing)");
   console.log("SMTP_PORT :", process.env.SMTP_PORT || "587 (default)");
-  console.log("SMTP_USER :", process.env.SMTP_USER || "(missing)");
-  console.log("SMTP_PASS :", process.env.SMTP_PASS ? "(set)" : "(missing)");
+  console.log("SMTP_USER :", process.env.DEV_SMTP_USER || "(missing)");
+  console.log("SMTP_PASS :", process.env.DEV_SMTP_PASS ? "(set)" : "(missing)");
   console.log(
     "MAIL_FROM :",
     process.env.MAIL_FROM || "(falls back to SMTP_USER)",
