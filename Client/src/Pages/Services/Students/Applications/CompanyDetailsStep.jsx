@@ -8,7 +8,7 @@ import {
   Search,
   UserRound,
 } from "lucide-react";
-import { Card, Input } from "../../../../Components/index";
+import { Card, Input, Select } from "../../../../Components/index";
 
 const CompanyDetailsStep = ({
   register,
@@ -36,6 +36,11 @@ const CompanyDetailsStep = ({
       value: organisation._id,
     }));
   }, [organisations]);
+
+  const roleOptions = [
+    { label: "Trainee", value: "Trainee" },
+    { label: "Intern", value: "Intern" },
+  ];
 
   return (
     <Card className="overflow-hidden border-border bg-cream-soft shadow-card">
@@ -79,8 +84,13 @@ const CompanyDetailsStep = ({
                 error={errors.newOrganisationName?.message}
                 {...register("newOrganisationName", {
                   required: "Please enter the organisation name.",
-                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation name.",
-                  maxLength: { value: 160, message: "Organisation name is too long." },
+                  validate: (value) =>
+                    Boolean(value.trim()) ||
+                    "Please enter the organisation name.",
+                  maxLength: {
+                    value: 160,
+                    message: "Organisation name is too long.",
+                  },
                 })}
               />
               <Input
@@ -92,10 +102,13 @@ const CompanyDetailsStep = ({
                 error={errors.newOrganisationSite?.message}
                 {...register("newOrganisationSite", {
                   required: "Please enter the organisation website.",
-                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation website.",
+                  validate: (value) =>
+                    Boolean(value.trim()) ||
+                    "Please enter the organisation website.",
                   pattern: {
                     value: /^https?:\/\/\S+\.\S+$/i,
-                    message: "Enter a website beginning with http:// or https://.",
+                    message:
+                      "Enter a website beginning with http:// or https://.",
                   },
                 })}
               />
@@ -108,7 +121,9 @@ const CompanyDetailsStep = ({
                 error={errors.newOrganisationMail?.message}
                 {...register("newOrganisationMail", {
                   required: "Please enter the organisation email.",
-                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation email.",
+                  validate: (value) =>
+                    Boolean(value.trim()) ||
+                    "Please enter the organisation email.",
                   pattern: {
                     value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
                     message: "Enter a valid email address.",
@@ -123,12 +138,18 @@ const CompanyDetailsStep = ({
                 error={errors.newOrganisationLocation?.message}
                 {...register("newOrganisationLocation", {
                   required: "Please enter the organisation location.",
-                  validate: (value) => Boolean(value.trim()) || "Please enter the organisation location.",
-                  maxLength: { value: 200, message: "Organisation location is too long." },
+                  validate: (value) =>
+                    Boolean(value.trim()) ||
+                    "Please enter the organisation location.",
+                  maxLength: {
+                    value: 200,
+                    message: "Organisation location is too long.",
+                  },
                 })}
               />
               <div className="sm:col-span-2 rounded-lg border border-brand-600/20 bg-brand-600/5 px-3.5 py-3 text-xs leading-5 text-ink-muted">
-                This organisation will be added to the portal when you submit your application.
+                This organisation will be added to the portal when you submit
+                your application.
               </div>
             </>
           ) : (
@@ -155,8 +176,8 @@ const CompanyDetailsStep = ({
 
           {/* Employee/contact person */}
           <Input
-            label="Apply to"
-            placeholder="e.g. Priya Menon"
+            label="Addressed To (Recipient's Designation)"
+            placeholder="e.g. HR Manager, Talent Acquisition Head, Director"
             required
             startIcon={<UserRound size={16} strokeWidth={1.8} />}
             error={errors.organisationsEmployye?.message}
@@ -166,13 +187,14 @@ const CompanyDetailsStep = ({
           />
 
           {/* Designation */}
-          <Input
+          <Select
             label="Internship role"
-            placeholder="e.g. Software Engineering Intern"
+            placeholder="Select your Inernship role"
             required
+            options={roleOptions}
             error={errors.designation?.message}
             {...register("designation", {
-              required: "Internship role is required.",
+              required: "Please select an internship role.",
             })}
           />
         </div>
@@ -316,7 +338,9 @@ const SearchableOrganisationSelect = ({
               }
             >
               {selectedOption?.label ||
-                (value === "others" ? "Others — add a new organisation" : "Select an organisation")}
+                (value === "others"
+                  ? "Others — add a new organisation"
+                  : "Select an organisation")}
             </span>
           </span>
 

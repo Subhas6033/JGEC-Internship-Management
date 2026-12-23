@@ -684,10 +684,9 @@ export const generateNocPdf = async ({
   );
 
   const toLines = [
-    addresseeLine,
+    contactName || addresseeLine,
     organisationName,
     ...addressLines,
-    contactName ? `Attn: ${contactName}` : "",
   ].filter(Boolean);
   // SPOC & TPO Details
   const populated = [
@@ -900,41 +899,30 @@ export const generateNocPdf = async ({
       doc
         .font("Times-Roman")
         .fontSize(9)
-        .text("Ref No: ", left, y, {
-          continued: true,
-        })
+        .text("Ref No: ", left, y, { continued: true })
         .font("Times-Bold")
         .text(referenceNumber);
-      doc.font("Times-Roman").fontSize(9);
-      doc.text("Date:", right - 135, y, {
-        lineBreak: false,
-      });
-      doc.text(day, right - 100, y, {
-        width: 22,
-        align: "center",
-      });
-      doc.text("/", right - 76, y, {
-        lineBreak: false,
-      });
-      doc.text(month, right - 68, y, {
-        width: 22,
-        align: "center",
-      });
-      doc.text("/", right - 44, y, {
-        lineBreak: false,
-      });
-      doc.text(year, right - 38, y, {
-        width: 38,
-        align: "right",
-      });
+
+      doc
+        .font("Times-Roman")
+        .fontSize(9)
+        .text(`Date: ${day}/${month}/${year}`, right - 135, y, {
+          width: 135,
+          align: "right",
+        });
 
       /* -------------------------------- TO ------------------------------- */
 
       y = 150;
       doc.font("Times-Bold").fontSize(9.5).text("To", left, y);
       y += 12;
-      toLines.forEach((line) => {
-        doc.font("Times-Bold").fontSize(9.5).text(line, left, y);
+
+      const recipientLines = toLines.filter(
+        (line) => !/^(the\s+)?hr$/i.test(line.trim()),
+      );
+
+      ["The HR", ...recipientLines].forEach((line) => {
+        doc.text(line, left, y);
         y += 11.5;
       });
       y += 12;

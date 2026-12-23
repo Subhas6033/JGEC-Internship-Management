@@ -515,7 +515,7 @@ const AdminNOCManagement = ({ onSendNoc }) => {
                 onClick={handleSendNoc}
               >
                 <Send size={16} className="mr-2" />
-                {sending ? "Sending..." : "Confirm & Send NOC"}
+                {sending ? "Sending..." : "Approved & Send NOC"}
               </Button>
             </div>
           </div>

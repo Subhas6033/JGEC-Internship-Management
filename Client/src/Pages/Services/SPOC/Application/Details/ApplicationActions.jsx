@@ -39,7 +39,7 @@ export default function ApplicationActions({
                 ) : (
                   <CheckCircle2 size={16} />
                 )}
-                Approve Application
+                Forwarded for Approval
               </span>
             </Button>
 

@@ -226,7 +226,7 @@ const NOCPreview = ({ noc, onClose, onSend }) => {
 
         {noc.status !== "Sent" && (
           <Button type="button" onClick={() => onSend(noc)}>
-            Send NOC to Student
+            Approved and Send NOC
           </Button>
         )}
       </div>
