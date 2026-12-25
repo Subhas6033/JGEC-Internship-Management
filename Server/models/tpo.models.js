@@ -81,6 +81,16 @@ const tpoSchema = new mongoose.Schema(
       default: "TPO",
       immutable: true,
     },
+    position: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      enum: {
+        values: ["assistant_professor", "associate_professor", "professor"],
+        message: "{VALUE} is not a valid academic designation",
+      },
+      default: "assistant_professor",
+    },
     isActive: {
       type: Boolean,
       default: true,

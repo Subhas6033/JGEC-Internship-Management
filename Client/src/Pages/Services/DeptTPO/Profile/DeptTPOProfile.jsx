@@ -39,6 +39,11 @@ const DeptTPOProfile = () => {
   });
   const user = data?.user ?? data?.data?.user ?? null;
   // Convert backend user data into the structure required by ProfileHeader and the profile page.
+  const POSITION_LABELS = {
+    assistant_professor: "Assistant Professor",
+    associate_professor: "Associate Professor",
+    professor: "Professor",
+  };
   const profile = user
     ? {
         name: user.fullName,
@@ -47,6 +52,8 @@ const DeptTPOProfile = () => {
         mobile: user.mobile || "Not provided",
         department: user.department || "Not assigned",
         tpoId: user.tpoId || "Not assigned",
+        position:
+          POSITION_LABELS[user.position] || "Please Update your positions",
         role: user.role || "TPO",
         accountStatus: user.isActive ? "Active" : "Inactive",
         emailVerified: user.isEmailVerified ? "Verified" : "Not verified",
@@ -552,6 +559,12 @@ const DeptTPOProfile = () => {
                           icon={IdCard}
                           label="TPO ID"
                           value={profile.tpoId}
+                        />
+
+                        <ProfileField
+                          icon={IdCard}
+                          label="College Positions"
+                          value={profile.position}
                         />
                       </div>
                     </Card>

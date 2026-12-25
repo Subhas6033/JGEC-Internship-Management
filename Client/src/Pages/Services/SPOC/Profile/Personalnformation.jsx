@@ -4,6 +4,12 @@ import { SectionHeader } from "./SectionHeader";
 import SPOCProfileCard from "../../../../Components/SPOC/SPOCProfileCard";
 import { getDisplayValue } from "./displayValue";
 
+const POSITION_MAP = {
+  assistant_professor: "Assistant Professor",
+  associate_professor: "Associate Professor",
+  professor: "Professor",
+};
+
 export const PersonalInformation = ({ spoc }) => {
   return (
     <Card className="h-full w-full min-w-0 border-border bg-surface shadow-(--shadow-card)">
@@ -36,6 +42,11 @@ export const PersonalInformation = ({ spoc }) => {
           <SPOCProfileCard
             label="Mobile Number"
             value={getDisplayValue(spoc?.mobile)}
+            icon={Phone}
+          />
+          <SPOCProfileCard
+            label="Academic Position"
+            value={getDisplayValue(POSITION_MAP[spoc?.position])}
             icon={Phone}
           />
         </div>

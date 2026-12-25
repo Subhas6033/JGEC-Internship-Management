@@ -6,6 +6,7 @@ import {
   updateSpocProfile,
   changeSpocPassword,
   updateSpocSignature,
+  updateSpocDesignation,
 } from "../Profile/spocProfile.api";
 
 export const spocProfileKeys = {
@@ -72,5 +73,15 @@ export const useUpdateSpocSignature = () => {
 export const useChangeSpocPassword = () => {
   return useMutation({
     mutationFn: changeSpocPassword,
+  });
+};
+
+// Update academic designation
+export const useUpdateSpocDesignation = () => {
+  const syncProfile = useSyncSpocProfile();
+
+  return useMutation({
+    mutationFn: updateSpocDesignation,
+    onSuccess: (data) => syncProfile(data?.spoc),
   });
 };

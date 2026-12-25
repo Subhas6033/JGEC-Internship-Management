@@ -12,26 +12,37 @@ import { useSpocProfile } from "../../../../Services/Queries/spocProfile.quires"
 import { SectionHeader } from "../Profile/SectionHeader";
 import { getDisplayValue } from "../Profile/displayValue";
 import ProfileSettings from "./ProfileSettings";
+import DesignationSettings from "./DesignationSettings";
 import SignatureSettings from "./SignatureSettings";
 import PasswordSettings from "./PasswordSettings";
 
 const SPOCSettings = () => {
   const { spoc } = useSpocProfile();
+
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((variant, title, message) => {
-    setToast({ id: Date.now(), variant, title, message });
+    setToast({
+      id: Date.now(),
+      variant,
+      title,
+      message,
+    });
   }, []);
 
-  const closeToast = useCallback(() => setToast(null), []);
+  const closeToast = useCallback(() => {
+    setToast(null);
+  }, []);
 
   return (
     <>
       <title>Settings | SPOC Portal | JGEC Internship Management</title>
+
       <meta
         name="description"
-        content="Manage your SPOC profile details, signature and password in the JGEC Internship Management Portal."
+        content="Manage your SPOC profile details, academic designation, signature and password in the JGEC Internship Management Portal."
       />
+
       <meta name="robots" content="noindex, nofollow" />
 
       <motion.div
@@ -65,8 +76,8 @@ const SPOCSettings = () => {
           </h1>
 
           <p className="mt-2 w-full max-w-2xl text-sm leading-6 text-ink-muted sm:text-base">
-            Update your contact details, manage your signature and keep your
-            account secure.
+            Manage your personal details, academic designation, signature and
+            account security.
           </p>
         </motion.section>
 
@@ -74,14 +85,32 @@ const SPOCSettings = () => {
         <motion.section
           variants={fadeUp}
           viewport={viewport}
-          className="mt-6 grid w-full min-w-0 grid-cols-1 gap-4 sm:mt-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.8fr)]"
+          className="
+            mt-6
+            grid
+            w-full
+            min-w-0
+            grid-cols-1
+            gap-4
+            sm:mt-8
+            xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.8fr)]
+          "
         >
+          {/* Left column */}
           <div className="min-w-0 space-y-4">
+            {/* Personal details */}
             <ProfileSettings spoc={spoc} onNotify={notify} />
+
+            {/* Academic designation */}
+            <DesignationSettings spoc={spoc} onNotify={notify} />
+
+            {/* Password and security */}
             <PasswordSettings onNotify={notify} />
           </div>
 
+          {/* Right column */}
           <div className="min-w-0 space-y-4">
+            {/* Signature settings */}
             <SignatureSettings spoc={spoc} onNotify={notify} />
 
             {/* Read-only account information */}
@@ -124,6 +153,7 @@ const SPOCSettings = () => {
         </motion.section>
       </motion.div>
 
+      {/* Toast notifications */}
       {toast && (
         <div className="pointer-events-none fixed inset-x-4 top-4 z-50 flex justify-end">
           <Toast

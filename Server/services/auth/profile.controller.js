@@ -1,6 +1,5 @@
 import { asyncHandler, APIERR, APIRES } from "../../utils/helper.utils.js";
 import { HTTP_STATUS } from "../../config/httpConfig.config.js";
-import { normalizeRole } from "../../config/auth.config.js";
 import {
   cloudinary,
   uploadToCloudinary,
@@ -266,4 +265,89 @@ const updateUserSignature = asyncHandler(async (req, res) => {
   );
 });
 
-export { updateProfile, updateUserSignature };
+const updateDesignations = asyncHandler(async (req, res) => {
+  // Verify authenticated user
+  if (!req.user?._id || !req.user?.role) {
+    throw new APIERR(HTTP_STATUS.UNAUTHORIZED, "Authentication is required");
+  }
+
+  // Identify user model using authenticated role
+  const role = String(req.user.role).trim().toUpperCase();
+  const UserModel = USER_MODELS[role];
+
+  if (!UserModel) {
+    throw new APIERR(
+      HTTP_STATUS.FORBIDDEN,
+      "You are not authorized to update your designation",
+    );
+  }
+
+  // Extract position
+  const { position } = req.body ?? {};
+
+  // Validate position
+  if (typeof position !== "string" || !position.trim()) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "Academic designation is required",
+    );
+  }
+
+  // Normalize position
+  const normalizedPosition = position.trim().toLowerCase();
+
+  // Check whether the model supports position
+  const positionField = UserModel.schema.path("position");
+
+  if (!positionField) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      "Designation update is not supported for this role",
+    );
+  }
+
+  // Dynamically retrieve allowed positions from schema
+  const allowedPositions = positionField.enumValues;
+
+  // Validate against schema enum
+  if (!allowedPositions?.includes(normalizedPosition)) {
+    throw new APIERR(
+      HTTP_STATUS.BAD_REQUEST,
+      `Invalid academic designation. Allowed values: ${allowedPositions?.join(", ")}`,
+    );
+  }
+
+  // Update designation and return updated user
+  const updatedUser = await UserModel.findByIdAndUpdate(
+    req.user._id,
+    {
+      $set: {
+        position: normalizedPosition,
+      },
+    },
+    {
+      returnDocument: "after",
+      runValidators: true,
+    },
+  )
+    .select("-password -__v -signaturePublicId")
+    .lean();
+
+  // Verify user exists
+  if (!updatedUser) {
+    throw new APIERR(HTTP_STATUS.NOT_FOUND, "User account not found");
+  }
+
+  // Return response
+  return res.status(HTTP_STATUS.OK).json(
+    new APIRES(
+      HTTP_STATUS.OK,
+      {
+        user: updatedUser,
+      },
+      "Academic designation updated successfully",
+    ),
+  );
+});
+
+export { updateProfile, updateUserSignature, updateDesignations };

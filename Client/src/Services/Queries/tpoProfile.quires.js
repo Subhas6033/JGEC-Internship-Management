@@ -32,4 +32,15 @@ const useUpdateTpoSignature = () =>
     },
   });
 
-export { useUpdateTpoProfile, useUpdateTpoSignature };
+// Update academic designation
+const useUpdateTpoDesignation = () =>
+  useMutation({
+    mutationFn: async (position) =>
+      unwrapUser(
+        await api.patch(`${PROFILE_URL}/position`, {
+          position,
+        }),
+      ),
+  });
+
+export { useUpdateTpoProfile, useUpdateTpoSignature, useUpdateTpoDesignation };
